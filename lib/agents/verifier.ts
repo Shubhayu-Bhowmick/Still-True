@@ -151,6 +151,8 @@ export async function verify(
       context: hits.map((h) => h.content),
       schema: SCHEMA as unknown as Record<string, unknown>,
       maxTokens: 1200,
+      // Verification is batch work; nobody is waiting on this response.
+      patient: true,
     });
   } catch (err) {
     const kind = err instanceof ModelError ? err.kind : "network";

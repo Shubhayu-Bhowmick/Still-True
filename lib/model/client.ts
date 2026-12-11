@@ -18,10 +18,13 @@ export const DEFAULT_MODEL = "openai/gpt-oss-120b";
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 /** Exponential with jitter, so concurrent verifiers do not retry in lockstep. */
-function backoffMs(attempt: number, retryAfter: string | null): number {
+function backoffMs(attempt: number, retryAfter: string | null, patient: boolean): number {
+  const cap = patient ? 65_000 : 8_000;
   const header = retryAfter ? Number(retryAfter) : NaN;
-  if (Number.isFinite(header) && header >= 0) return Math.min(header * 1000, 30_000);
-  return Math.min(2 ** attempt * 500, 8_000) + Math.random() * 400;
+  // A little past what the provider asked for: a per-minute token window that
+  // reopens in 12.4s is still shut at 12.0s.
+  if (Number.isFinite(header) && header >= 0) return Math.min(header * 1000 + 750, cap);
+  return Math.min(2 ** attempt * (patient ? 4_000 : 500), cap) + Math.random() * 400;
 }
 
 export class ModelError extends Error {
@@ -50,6 +53,14 @@ export interface CallOptions {
   /** A JSON schema the response must satisfy. */
   schema?: Record<string, unknown>;
   mode?: Mode;
+  /**
+   * Wait out per-minute limits instead of giving up after a few seconds.
+   * For batch work with nobody waiting on the response. A free tier that
+   * allows a few thousand tokens a minute fits about two verifications in
+   * that minute, so a run of nine is mostly waiting, and a client that will
+   * not wait reports the tail of every run as unavailable.
+   */
+  patient?: boolean;
 }
 
 export async function call(opts: CallOptions): Promise<CallResult> {
@@ -108,7 +119,8 @@ export async function call(opts: CallOptions): Promise<CallResult> {
    * fail identically every time, and retrying them just makes a broken
    * configuration take longer to report.
    */
-  const MAX_ATTEMPTS = 4;
+  const patient = opts.patient ?? false;
+  const MAX_ATTEMPTS = patient ? 7 : 4;
   let res!: Response;
 
   for (let attempt = 0; attempt < MAX_ATTEMPTS; attempt++) {
@@ -118,7 +130,7 @@ export async function call(opts: CallOptions): Promise<CallResult> {
       if (attempt === MAX_ATTEMPTS - 1) {
         throw new ModelError(err instanceof Error ? err.message : String(err), "network");
       }
-      await sleep(backoffMs(attempt, null));
+      await sleep(backoffMs(attempt, null, patient));
       continue;
     }
 
@@ -127,7 +139,7 @@ export async function call(opts: CallOptions): Promise<CallResult> {
 
     // Providers say how long to wait. Guessing when told is how a retry
     // storm starts.
-    await sleep(backoffMs(attempt, res.headers.get("retry-after")));
+    await sleep(backoffMs(attempt, res.headers.get("retry-after"), patient));
   }
 
   async function fetchOnce(): Promise<Response> {

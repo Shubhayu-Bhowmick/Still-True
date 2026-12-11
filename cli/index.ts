@@ -17,7 +17,7 @@ program
   .command("check")
   .description("Re-verify every approved assumption and record what changed")
   .option("--project <slug>", "project slug; defaults to the newest")
-  .option("--concurrency <n>", "verifiers running at once", "2")
+  .option("--concurrency <n>", "verifiers running at once", "1")
   .action(async (opts) => {
     const { check } = await import("./check");
     await check({ project: opts.project, concurrency: Number(opts.concurrency) });
