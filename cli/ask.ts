@@ -21,13 +21,35 @@ export async function ask(query: string, opts: { limit?: number }) {
     return;
   }
 
+  // Which arm found it, not just that something did. A hybrid search whose
+  // keyword arm never fires looks exactly like one that works, until a query
+  // turns on an exact token and silently gets semantic neighbours instead.
+  const arms = { both: 0, vectorOnly: 0, keywordOnly: 0 };
+
   for (const [i, h] of hits.entries()) {
+    const arm =
+      h.vectorRank !== null && h.keywordRank !== null
+        ? `both v${h.vectorRank}/k${h.keywordRank}`
+        : h.vectorRank !== null
+          ? `vector v${h.vectorRank}`
+          : `keyword k${h.keywordRank}`;
+    if (h.vectorRank !== null && h.keywordRank !== null) arms.both++;
+    else if (h.vectorRank !== null) arms.vectorOnly++;
+    else arms.keywordOnly++;
+
     const first = h.content.split("\n").find((l) => l.trim().length > 0) ?? "";
-    console.log(`  [${i}] ${h.sourceKey.padEnd(20)} ${first.slice(0, 70)}`);
+    console.log(`  [${i}] ${h.sourceKey.padEnd(20)} ${arm.padEnd(16)} ${first.slice(0, 52)}`);
     const body = h.content.split("\n").slice(1).join(" ").replace(/\s+/g, " ").trim();
     console.log(`      ${body.slice(0, 150)}${body.length > 150 ? "…" : ""}\n`);
   }
 
-  console.log(`  ${hits.length} chunks retrieved\n`);
+  console.log(
+    `  ${hits.length} chunks · ${arms.both} found by both arms · ` +
+      `${arms.vectorOnly} vector only · ${arms.keywordOnly} keyword only`,
+  );
+  if (arms.both === 0 && arms.keywordOnly === 0) {
+    console.log("  the keyword arm contributed nothing — it may be matching no lexemes");
+  }
+  console.log();
   await closeDb();
 }

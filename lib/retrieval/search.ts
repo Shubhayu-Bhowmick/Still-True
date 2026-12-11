@@ -76,14 +76,30 @@ export async function search(query: string, opts: SearchOptions = {}): Promise<H
       order by c.embedding <=> ${literal}::vector
       limit ${perArm}
     ),
+    /*
+     * The keyword arm ORs its terms. plainto_tsquery ANDs them, which means a
+     * statement like "Groq free tier requests per day limit" only matches a
+     * chunk containing all seven lexemes — essentially nothing. The arm
+     * returned empty on every realistic query, the left join dropped it, and
+     * the hybrid search quietly degraded to vector-only for months of
+     * imagined use. A keyword arm that never fires is worse than none,
+     * because its presence is what justifies not tuning the vector side.
+     *
+     * plainto_tsquery still does the parsing, stemming and sanitising; only
+     * the operator is rewritten, so the query text is never interpolated and
+     * ts_rank still ranks by how much of the query a chunk actually matched.
+     */
     k as (
       select c.id,
              row_number() over (
-               order by ts_rank(to_tsvector('english', c.content),
-                                plainto_tsquery('english', ${query})) desc
+               order by ts_rank(to_tsvector('english', c.content), q.tsq) desc, c.id
              ) as rank
-      from chunks c
-      where to_tsvector('english', c.content) @@ plainto_tsquery('english', ${query})
+      from chunks c,
+           lateral (
+             select replace(plainto_tsquery('english', ${query})::text, '&', '|')::tsquery as tsq
+           ) q
+      where q.tsq is not null
+        and to_tsvector('english', c.content) @@ q.tsq
       limit ${perArm}
     )
     select c.id as chunk_id, c.source_id, s.key as source_key, s.url,

@@ -113,7 +113,31 @@ export async function ingest(opts: { force?: boolean; concurrency?: number }) {
           return;
         }
 
-        const vectors = await embed(parsed.map((c) => c.content));
+        /*
+         * Put the component at the head of every chunk.
+         *
+         * Documentation almost never names its own product in the body. Groq's
+         * rate-limit page is titled "Rate limits" and its headings are
+         * "Rate limits > Free tier"; the word "Groq" appears nowhere a chunk
+         * would carry it. Gemini's page, by contrast, says "Gemini API rate
+         * limits" throughout.
+         *
+         * The result was that "Groq free tier requests per day" retrieved
+         * eight Gemini chunks and zero Groq ones — every arm of the search
+         * agreed, because the only token that distinguishes the two sources
+         * was absent from one of them. Both the vector and the keyword arm
+         * need the component in the text to have any chance.
+         *
+         * Same reasoning as the heading path: identity that lives only in
+         * metadata cannot be matched on.
+         */
+        const owned = parsed.map((c) => ({
+          ...c,
+          headingPath: [src.component, ...c.headingPath],
+          content: `${src.component}\n${c.content}`,
+        }));
+
+        const vectors = await embed(owned.map((c) => c.content));
 
         /*
          * Replace a source's chunks in one transaction. A half-written source
@@ -123,7 +147,7 @@ export async function ingest(opts: { force?: boolean; concurrency?: number }) {
         await db.transaction(async (tx) => {
           await tx.delete(chunksTable).where(eq(chunksTable.sourceId, row.id));
           await tx.insert(chunksTable).values(
-            parsed.map((c, i) => ({
+            owned.map((c, i) => ({
               sourceId: row.id,
               ordinal: c.ordinal,
               headingPath: c.headingPath,
