@@ -1,0 +1,23 @@
+# The corpus. Four sources to start with, chosen because they are the stack
+# this project itself runs on — which means wrong answers are easy to spot.
+#
+# Keep this list short. Every source is a page to re-fetch, re-chunk and
+# re-embed on a schedule, and a corpus full of pages nobody depends on is
+# retrieval noise that makes every verdict worse.
+
+sources:
+  - key: groq-rate-limits
+    url: https://console.groq.com/docs/rate-limits
+    component: groq
+
+  - key: gemini-rate-limits
+    url: https://ai.google.dev/gemini-api/docs/rate-limits
+    component: gemini
+
+  - key: neon-autosuspend
+    url: https://neon.com/docs/introduction/auto-suspend
+    component: neon
+
+  - key: drizzle-neon
+    url: https://orm.drizzle.team/docs/get-started-postgresql
+    component: drizzle

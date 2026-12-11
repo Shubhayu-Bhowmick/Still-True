@@ -1,0 +1,127 @@
+import { eq } from "drizzle-orm";
+import pLimit from "p-limit";
+import { db, closeDb } from "../lib/db/client.node";
+import { chunks as chunksTable, sources as sourcesTable } from "../lib/db/schema";
+import { loadSources } from "../lib/ingest/corpus";
+import { fetchSource } from "../lib/ingest/fetch";
+import { chunkHtml } from "../lib/ingest/chunker";
+import { embed, EMBEDDING_MODEL } from "../lib/ingest/embed";
+
+export async function ingest(opts: { force?: boolean; concurrency?: number }) {
+  const sources = await loadSources();
+  const limit = pLimit(opts.concurrency ?? 3);
+  const started = new Date();
+
+  console.log(`\nstill-true ingest · ${sources.length} sources · ${EMBEDDING_MODEL}\n`);
+
+  const summary = { unchanged: 0, updated: 0, gone: 0, unreachable: 0, chunks: 0 };
+
+  await Promise.all(
+    sources.map((src) =>
+      limit(async () => {
+        const [row] = await db
+          .insert(sourcesTable)
+          .values({ key: src.key, url: src.url })
+          .onConflictDoUpdate({
+            target: sourcesTable.url,
+            set: { key: src.key },
+          })
+          .returning();
+
+        const result = await fetchSource(src.url);
+
+        if (result.kind === "gone") {
+          // A finding, not an error: the page the evidence came from has been
+          // removed, which is one of the ways an assumption silently loses
+          // its ground. Recorded, and the old chunks are deliberately kept so
+          // verdicts that cited them stay traceable.
+          summary.gone++;
+          await db
+            .update(sourcesTable)
+            .set({ lastFetchedAt: started, lastError: `gone (HTTP ${result.status})` })
+            .where(eq(sourcesTable.id, row.id));
+          console.log(`  gone        ${src.key.padEnd(22)} HTTP ${result.status}`);
+          return;
+        }
+
+        if (result.kind === "unreachable") {
+          summary.unreachable++;
+          await db
+            .update(sourcesTable)
+            .set({ lastFetchedAt: started, lastError: result.detail })
+            .where(eq(sourcesTable.id, row.id));
+          console.log(`  unreachable ${src.key.padEnd(22)} ${result.detail}`);
+          return;
+        }
+
+        if (!opts.force && row.normalisedHash === result.normalised.hash) {
+          summary.unchanged++;
+          await db
+            .update(sourcesTable)
+            .set({ lastFetchedAt: started, lastError: null })
+            .where(eq(sourcesTable.id, row.id));
+          console.log(`  unchanged   ${src.key.padEnd(22)} ${result.normalised.hash.slice(0, 8)}`);
+          return;
+        }
+
+        const parsed = chunkHtml(result.normalised.html);
+        if (parsed.length === 0) {
+          summary.unreachable++;
+          await db
+            .update(sourcesTable)
+            .set({ lastFetchedAt: started, lastError: "fetched but produced no chunks" })
+            .where(eq(sourcesTable.id, row.id));
+          console.log(`  empty       ${src.key.padEnd(22)} parsed to nothing`);
+          return;
+        }
+
+        const vectors = await embed(parsed.map((c) => c.content));
+
+        /*
+         * Replace a source's chunks in one transaction. A half-written source
+         * is worse than no source at all, because retrieval would silently be
+         * searching an incomplete page and nothing would say so.
+         */
+        await db.transaction(async (tx) => {
+          await tx.delete(chunksTable).where(eq(chunksTable.sourceId, row.id));
+          await tx.insert(chunksTable).values(
+            parsed.map((c, i) => ({
+              sourceId: row.id,
+              ordinal: c.ordinal,
+              headingPath: c.headingPath,
+              kind: c.kind,
+              content: c.content,
+              tokenCount: Math.ceil(c.content.length / 4),
+              embedding: vectors[i],
+              embeddingModel: EMBEDDING_MODEL,
+            })),
+          );
+          await tx
+            .update(sourcesTable)
+            .set({
+              normalisedHash: result.normalised.hash,
+              lastFetchedAt: started,
+              lastChangedAt: started,
+              lastError: null,
+            })
+            .where(eq(sourcesTable.id, row.id));
+        });
+
+        summary.updated++;
+        summary.chunks += parsed.length;
+        const tables = parsed.filter((c) => c.kind === "table").length;
+        console.log(
+          `  updated     ${src.key.padEnd(22)} ${String(parsed.length).padStart(3)} chunks` +
+            (tables > 0 ? ` (${tables} tables)` : ""),
+        );
+      }),
+    ),
+  );
+
+  console.log(
+    `\n  ${summary.updated} updated · ${summary.unchanged} unchanged · ` +
+      `${summary.gone} gone · ${summary.unreachable} unreachable · ${summary.chunks} chunks written\n`,
+  );
+
+  await closeDb();
+}
