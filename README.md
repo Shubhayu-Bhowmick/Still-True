@@ -97,3 +97,48 @@ Early. Ingest and chunking first; nothing verifies anything yet.
 ## Licence
 
 MIT — see [LICENSE](LICENSE).
+
+## Running it
+
+The app is code-complete but needs three things provisioned before it does
+anything. All four variables below go in `.env.local` locally and in the Vercel
+project settings for the deployment.
+
+| Variable | Where it comes from | Needed by |
+| --- | --- | --- |
+| `DATABASE_URL` | Neon, pooled connection string | the app and the CLI |
+| `DATABASE_URL_UNPOOLED` | Neon, direct connection string | migrations only |
+| `GROQ_API_KEY` | console.groq.com | the planner and the verifiers |
+| `RESEND_API_KEY` | resend.com | notifications (optional until then) |
+
+Then, once:
+
+```bash
+npm run db:migrate      # creates the tables, the vector extension and the indexes
+npm run st -- ingest    # fetches, chunks and embeds the sources in config/sources.yaml
+```
+
+After that, `/start` works end to end: describe a stack, approve the proposed
+statements, and the dashboard appears at `/p/<slug>`.
+
+To check them on a schedule:
+
+```bash
+npm run st -- check
+```
+
+### The internal accuracy metric
+
+Not shown to users, and deliberately so — a published accuracy figure invites
+the pressure that makes such a number dishonest.
+
+```bash
+npm run st -- label --assumption <id> --expect broken --note "free tier was cut"
+npm run st -- eval          # replay by default, so the corpus is pinned
+```
+
+`eval` reports exact-match accuracy, a confusion matrix, per-class recall and
+precision, and three numbers that matter more than the headline: false broken,
+missed broken, and groundedness. They are kept apart because the errors are not
+worth the same — a false alert gets the channel muted, after which real findings
+are lost too, while a missed break is silent.
