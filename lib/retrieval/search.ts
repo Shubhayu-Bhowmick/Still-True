@@ -91,7 +91,7 @@ export async function search(query: string, opts: SearchOptions = {}): Promise<H
       from chunks c
       join sources s2 on s2.id = c.source_id
       where c.embedding is not null
-        and (${component}::text is null or s2.component = ${component})
+        and (${component}::text is null or lower(s2.component) = lower(${component}))
       order by c.embedding <=> ${literal}::vector
       limit ${perArm}
     ),
@@ -119,7 +119,7 @@ export async function search(query: string, opts: SearchOptions = {}): Promise<H
              select replace(plainto_tsquery('english', ${query})::text, '&', '|')::tsquery as tsq
            ) q
       where q.tsq is not null
-        and (${component}::text is null or s3.component = ${component})
+        and (${component}::text is null or lower(s3.component) = lower(${component}))
         and to_tsvector('english', c.content) @@ q.tsq
       limit ${perArm}
     )

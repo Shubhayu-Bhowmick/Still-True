@@ -13,7 +13,7 @@ import { search, type Hit } from "../retrieval/search";
  * conversation that same failure contaminates every judgement after it.
  */
 
-export const VERIFIER_PROMPT_VERSION = "verifier-v1";
+export const VERIFIER_PROMPT_VERSION = "verifier-v2";
 
 export type VerdictStatus = "holding" | "broken" | "unverifiable" | "contested";
 export type VerdictReason =
@@ -32,6 +32,8 @@ export interface Verdict {
   modelResolved: string | null;
   promptVersion: string;
   latencyMs: number;
+  /** How many chunks retrieval handed over. Zero means the model was never asked. */
+  retrieved: number;
 }
 
 const SCHEMA = {
@@ -74,6 +76,13 @@ Rules that matter more than being helpful:
 - "no_evidence" is a correct and useful answer. Evidence that is merely about
   the same product is not evidence about this statement. Reaching for a verdict
   from loosely related text is the failure mode this system exists to avoid.
+- A different documented value is a contradiction, not an absence. If the
+  statement says a limit is 60 and the evidence documents that same limit as
+  30, the verdict is "contradicted". "no_evidence" is only for when the
+  evidence does not cover the quantity at all.
+- If the statement makes a blanket claim and the evidence shows the value
+  differs by model or plan, judge the claim as written: it is "contradicted"
+  when the documented values make it false for the models or plans it covers.
 - Thresholds are directional. "at least 1000 per day" is SUPPORTED by a
   documented limit of 1000 or more, CONTRADICTED by one below it.
 - citedChunks are the indices you actually used. If you cite nothing, the
@@ -91,6 +100,7 @@ export async function verify(
     modelResolved: null as string | null,
     promptVersion: VERIFIER_PROMPT_VERSION,
     evidenceChunkIds: [] as string[],
+    retrieved: 0,
   };
 
   let hits: Hit[];
@@ -132,6 +142,8 @@ export async function verify(
     };
   }
 
+  base.retrieved = hits.length;
+
   let res;
   try {
     res = await call({
@@ -142,11 +154,12 @@ export async function verify(
     });
   } catch (err) {
     const kind = err instanceof ModelError ? err.kind : "network";
+    const detail = err instanceof Error ? err.message.slice(0, 160) : "";
     return {
       ...base,
       status: "unverifiable",
       reason: "provider_unavailable",
-      rationale: `model call failed (${kind})`,
+      rationale: `model call failed (${kind}) ${detail}`.trim(),
       latencyMs: Date.now() - started,
     };
   }
@@ -196,6 +209,7 @@ export async function verify(
     reason: mapped.reason,
     rationale: (parsed.rationale ?? "").trim().slice(0, 600),
     evidenceChunkIds: cited,
+    retrieved: hits.length,
     modelResolved: res.modelResolved,
     promptVersion: VERIFIER_PROMPT_VERSION,
     latencyMs: Date.now() - started,

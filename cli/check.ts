@@ -82,7 +82,10 @@ export async function check(opts: { project?: string; concurrency?: number }) {
     `\nstill-true check · ${project.name} · ${toCheck.length} assumptions · corpus ${version.slice(0, 8)}\n`,
   );
 
-  const results: { id: string; statement: string; status: VerdictStatus; reason: string }[] = [];
+  const results: {
+    id: string; statement: string; status: VerdictStatus; reason: string;
+    rationale: string; retrieved: number;
+  }[] = [];
 
   await Promise.all(
     toCheck.map((a) =>
@@ -107,7 +110,10 @@ export async function check(opts: { project?: string; concurrency?: number }) {
             target: [vTable.runId, vTable.assumptionId],
             set: { status: v.status, reason: v.reason, rationale: v.rationale },
           });
-        results.push({ id: a.id, statement: a.statement, status: v.status, reason: v.reason });
+        results.push({
+          id: a.id, statement: a.statement, status: v.status, reason: v.reason,
+          rationale: v.rationale, retrieved: v.retrieved,
+        });
       }),
     ),
   );
@@ -123,10 +129,19 @@ export async function check(opts: { project?: string; concurrency?: number }) {
   const degraded = coverage < 1 - DEGRADED_ABOVE;
 
   for (const r of results) {
+    // One line of why, under every row that is not simply holding. A status
+    // with no reason attached has sent this project's debugging the wrong way
+    // three times already.
+    const why = () => {
+      if (r.status !== "holding") {
+        console.log(`      ↳ ${r.retrieved} chunks read · ${r.rationale.slice(0, 150)}`);
+      }
+    };
     const before = toCheck.find((a) => a.id === r.id)!.status as StoredStatus;
     if (before === r.status) {
       if (r.status !== "holding") {
         console.log(`  ${label(r.status, r.reason).padEnd(22)} ${r.statement.slice(0, 56)}`);
+        why();
       }
       continue;
     }
@@ -149,6 +164,7 @@ export async function check(opts: { project?: string; concurrency?: number }) {
       console.log(
         `  ${"watching".padEnd(22)} ${r.statement.slice(0, 56)}  → ${label(r.status, r.reason)}`,
       );
+      why();
     } else if (action === "confirm") {
       await db.update(eTable).set({ confirmedAt: now }).where(eq(eTable.id, pending.id));
       await db
@@ -161,6 +177,7 @@ export async function check(opts: { project?: string; concurrency?: number }) {
       console.log(
         `  ${label(r.status, r.reason).toUpperCase().padEnd(22)} ${r.statement.slice(0, 48)}  ${urgency}`,
       );
+      why();
     } else {
       // Reverted before a second run agreed. Logged, never sent — the
       // confirmation gate exists precisely to absorb this.
