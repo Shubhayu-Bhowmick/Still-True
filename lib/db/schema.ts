@@ -66,7 +66,10 @@ export const projects = pgTable(
   slug: text("slug").notNull(),
   name: text("name").notNull(),
   /** Parsed from package.json and lockfiles, or declared by hand. */
-  stack: jsonb("stack").notNull(),
+  // Typed at the schema rather than cast at each call site. An untyped jsonb
+  // column spreads `unknown` into every page that reads it, and the casts that
+  // follow are each a place a shape change goes unnoticed.
+  stack: jsonb("stack").$type<string[]>().notNull(),
   /** Prose. What the project does decides which facts are load-bearing. */
   description: text("description").notNull().default(""),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
