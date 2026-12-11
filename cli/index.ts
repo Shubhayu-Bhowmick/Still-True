@@ -62,4 +62,14 @@ program
     await inspect(key);
   });
 
+program
+  .command("ask")
+  .description("Run one retrieval and show what comes back")
+  .argument("<query>", "the statement to retrieve evidence for")
+  .option("--limit <n>", "how many chunks", "8")
+  .action(async (query: string, opts) => {
+    const { ask } = await import("./ask");
+    await ask(query, { limit: Number(opts.limit) });
+  });
+
 program.parseAsync();

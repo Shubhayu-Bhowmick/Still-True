@@ -29,6 +29,28 @@ async function getExtractor(): Promise<FeatureExtractionPipeline> {
  * Batched because the per-call overhead dominates otherwise, and bounded
  * because the whole batch sits in memory at once.
  */
+/**
+ * BGE is trained asymmetrically: a query carries an instruction prefix and a
+ * passage carries none.
+ *
+ * Embedding both sides identically is not a small loss of quality. The query
+ * lands in a different region of the space than the passages it is meant to
+ * match, so a statement about Groq rate limits can fail to retrieve the Groq
+ * rate limits page sitting in the index — and the verifier, correctly, then
+ * reports that no evidence exists. The failure presents as the corpus being
+ * incomplete rather than as a retrieval bug, which is what makes it worth a
+ * comment this long.
+ *
+ * The model card is explicit that passages must NOT be prefixed, so this
+ * changes the query side only and existing embeddings stay valid.
+ */
+export const QUERY_INSTRUCTION = "Represent this sentence for searching relevant passages: ";
+
+export async function embedQuery(query: string): Promise<number[]> {
+  const [vector] = await embed([QUERY_INSTRUCTION + query]);
+  return vector;
+}
+
 export async function embed(texts: string[], batchSize = 16): Promise<number[][]> {
   if (texts.length === 0) return [];
   const model = await getExtractor();

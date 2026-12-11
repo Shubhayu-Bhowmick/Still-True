@@ -1,6 +1,6 @@
 import { sql } from "drizzle-orm";
 import { db } from "../db/client.node";
-import { embed } from "../ingest/embed";
+import { embedQuery } from "../ingest/embed";
 
 /**
  * Hybrid retrieval.
@@ -55,7 +55,8 @@ export async function search(query: string, opts: SearchOptions = {}): Promise<H
   const limit = opts.limit ?? 8;
   const minScore = opts.minScore ?? rrf(perArm) * 1.0001;
 
-  const [vector] = await embed([query]);
+  // embedQuery, not embed: the instruction prefix belongs on the query only.
+  const vector = await embedQuery(query);
   const literal = `[${vector.join(",")}]`;
 
   const rows = await db.execute<{
