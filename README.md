@@ -1,36 +1,99 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Still True
 
-## Getting Started
+A standing sanity check on the external facts your project depends on.
 
-First, run the development server:
+You declare your stack. An agent works out which facts your project is relying
+on, re-verifies them against live documentation on a schedule, and tells you
+when one stops being true.
+
+Not a chatbot over documentation. A chatbot answers when you think to ask, and
+the dangerous case is the belief you stopped questioning months ago — a free
+tier that got cut, a default that changed, a sentence that was quietly deleted
+from a page with no changelog entry.
+
+## The idea in one object
+
+An **assumption** is a single falsifiable statement:
+
+> Groq's free tier allows at least 1000 requests per day for `openai/gpt-oss-120b`.
+
+It sits in one of four states, and the distinction between the last two is the
+reason this exists:
+
+| State | Meaning |
+| --- | --- |
+| `holding` | Evidence retrieved and it supports the statement |
+| `broken` | Evidence retrieved and it contradicts the statement |
+| `unverifiable` | Retrieval found nothing that speaks to it either way |
+| `contested` | Two sources disagree and neither supersedes the other |
+
+`unverifiable` is not a soft `broken`. Broken means a source now says
+otherwise — you have been told. Unverifiable means the sentence that supported
+your belief is gone and nothing replaced it. The belief may still be true;
+there is simply no longer any reason to think so. A monitor that reports only
+contradictions calls that all clear.
+
+## Environment
+
+These names are fixed. Nothing reads an environment variable not listed here.
+
+| Name | Used by | Needed from |
+| --- | --- | --- |
+| `DATABASE_URL` | Next.js app (pooled, `neon-http`) | the start |
+| `DATABASE_URL_UNPOOLED` | CLI and migrations (direct, `pg`) | the start |
+| `GROQ_API_KEY` | planner and verifier model calls | the verifier milestone |
+| `RESEND_API_KEY` | the weekly digest | the notification milestone |
+
+Ingest, chunking and embedding need neither API key. The embedding model runs
+in-process, so the first milestone needs nothing but a database.
+
+## Running it
 
 ```bash
+npm install
+npm run db:migrate      # FIRST, before any deploy — see below
+npm run st -- ingest    # fetch, chunk, embed the configured sources
 npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+### Deploying a schema change
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+Migrations are run by hand, and the order matters:
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+```bash
+npm run db:migrate   # against the live database
+git push             # only then
+```
 
-## Learn More
+Vercel builds on push and serves new code within seconds. A commit that adds a
+column and the query reading it takes the site down for the gap between deploy
+and migration. Migrate first, every time.
 
-To learn more about Next.js, take a look at the following resources:
+## Design notes
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+Three choices that are load-bearing rather than incidental:
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+**Embeddings run locally.** A 33M-parameter model in ONNX, in-process. The
+reason is not cost — it is that a hosted embedding endpoint can change its
+model without notice, and when it does every stored vector came from a
+different model than every new query. Retrieval quality collapses and nothing
+errors. A local model is a file with a hash.
 
-## Deploy on Vercel
+**Both searches live in Postgres.** pgvector for the vector arm, Postgres
+full-text for the keyword arm, merged with reciprocal rank fusion. Assumptions
+hinge on exact tokens that embeddings rank badly, so hybrid retrieval is not
+optional — but at this corpus size a separate search service would be
+operational weight bought for nothing.
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+**Every model call is recorded and replayable.** Keyed by a hash of the full
+input: model id, parameters, prompt, retrieved context. Without that, a verdict
+can flip on its own, and then every alert is suspect and every fix is
+unfalsifiable.
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+## Status
+
+Early. Ingest and chunking first; nothing verifies anything yet.
+
+## Licence
+
+MIT — see [LICENSE](LICENSE).
