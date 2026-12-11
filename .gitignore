@@ -32,6 +32,9 @@ yarn-error.log*
 
 # env files (can opt-in for committing if needed)
 .env*
+# ...but the template holds no secrets, and is the only place the required
+# variables are written down where someone cloning this will see them.
+!.env.example
 
 # vercel
 .vercel
