@@ -62,13 +62,14 @@ console.log("\ncall key hashing\n");
 
   // Every one of these changes the answer, so every one must change the key.
   // A cache keyed on URL and body would miss the last two entirely.
-  for (const [label, mutated] of [
+  const mutations: [string, typeof base][] = [
     ["a different prompt", { ...base, prompt: "q" }],
     ["a different model", { ...base, model: "n" }],
     ["a different temperature", { ...base, params: { temperature: 1, max_tokens: 10 } }],
     ["different retrieved context", { ...base, context: ["a", "c"] }],
     ["context in a different order", { ...base, context: ["b", "a"] }],
-  ] as const) {
+  ];
+  for (const [label, mutated] of mutations) {
     show(`${label} → different hash`, hashKey(base) !== hashKey(mutated));
   }
 }

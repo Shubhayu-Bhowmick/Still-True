@@ -1,0 +1,126 @@
+import { call, parseJson } from "../model/client";
+
+/**
+ * The planner.
+ *
+ * An agent rather than a function because its job is judgement under
+ * ambiguity: turning "a nightly cron calling hosted models" into a set of
+ * falsifiable statements means deciding what matters for THIS project and
+ * what does not, and there is no right answer to check against. That is also
+ * why its output is reviewed by a human before anything is watched.
+ *
+ * The hard constraint it has to satisfy is falsifiability. "Groq is generous"
+ * cannot be checked by anything; "Groq's free tier allows at least 1000
+ * requests per day for openai/gpt-oss-120b" can. Every downstream stage
+ * depends on the planner getting that right, so the prompt spends most of its
+ * length on it.
+ */
+
+export const PLANNER_PROMPT_VERSION = "planner-v1";
+
+export interface ProposedAssumption {
+  statement: string;
+  component: string;
+  why: string;
+}
+
+const SCHEMA = {
+  type: "object",
+  additionalProperties: false,
+  required: ["assumptions"],
+  properties: {
+    assumptions: {
+      type: "array",
+      items: {
+        type: "object",
+        additionalProperties: false,
+        required: ["statement", "component", "why"],
+        properties: {
+          statement: { type: "string" },
+          component: { type: "string" },
+          why: { type: "string" },
+        },
+      },
+    },
+  },
+} as const;
+
+function buildPrompt(stack: string[], description: string, limit: number): string {
+  return `You are proposing things to monitor for a software project.
+
+The project's dependencies:
+${stack.map((s) => `- ${s}`).join("\n")}
+
+What the project does:
+${description}
+
+Propose at most ${limit} ASSUMPTIONS this project depends on — facts about the
+outside world that, if they changed, would break or degrade it.
+
+Each assumption MUST be a single falsifiable statement that could be checked
+against a provider's public documentation. It must be possible to be wrong.
+
+Good:
+- "Groq's free tier allows at least 1000 requests per day for openai/gpt-oss-120b."
+- "Neon's free tier does not suspend an idle branch in under 5 minutes."
+- "GitHub Actions scheduled workflows are not disabled on repositories with recent activity."
+
+Bad, and why:
+- "Groq is reliable."            -- not checkable
+- "We use Drizzle."              -- about us, not about the world
+- "Rate limits may change."      -- cannot be false
+
+Rules:
+- Include a specific number, threshold, version or named behaviour wherever one exists.
+- One fact per statement. Never join two with "and".
+- Only facts a provider publishes. Nothing about this project's own code.
+- Weight them by what the description says the project relies on. A nightly cron
+  depends on rate limits and scheduler behaviour; it does not depend on streaming
+  latency. A dependency list says what is used, not what is relied upon.
+- "component" is the dependency the fact belongs to, lowercase.
+- "why" is one short clause on what breaks if it stops being true.
+
+Return JSON matching the schema.`;
+}
+
+export interface PlanResult {
+  assumptions: ProposedAssumption[];
+  modelResolved: string;
+  promptVersion: string;
+}
+
+export async function plan(opts: {
+  stack: string[];
+  description: string;
+  limit?: number;
+}): Promise<PlanResult> {
+  const limit = opts.limit ?? 10;
+  const prompt = buildPrompt(opts.stack, opts.description, limit);
+
+  const res = await call({ prompt, schema: SCHEMA as unknown as Record<string, unknown>, maxTokens: 2000 });
+  const parsed = parseJson<{ assumptions: ProposedAssumption[] }>(res.content);
+
+  const seen = new Set<string>();
+  const assumptions = (parsed.assumptions ?? [])
+    .filter((a) => a?.statement && a?.component)
+    .map((a) => ({
+      statement: a.statement.trim(),
+      component: a.component.trim().toLowerCase(),
+      why: (a.why ?? "").trim(),
+    }))
+    // A duplicate statement would be checked twice, cost twice, and show up
+    // twice on the dashboard saying the same thing.
+    .filter((a) => {
+      const k = a.statement.toLowerCase();
+      if (seen.has(k)) return false;
+      seen.add(k);
+      return true;
+    })
+    .slice(0, limit);
+
+  return {
+    assumptions,
+    modelResolved: res.modelResolved,
+    promptVersion: PLANNER_PROMPT_VERSION,
+  };
+}
