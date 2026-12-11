@@ -23,4 +23,26 @@ program
     await check({ project: opts.project, concurrency: Number(opts.concurrency) });
   });
 
+program
+  .command("eval")
+  .description("Score the verifier against labelled examples (internal metric)")
+  .option("--live", "run against live sources instead of replay fixtures", false)
+  .action(async (opts) => {
+    const { evaluate } = await import("./eval");
+    await evaluate({ live: opts.live });
+  });
+
+program
+  .command("label")
+  .description("Record what a verdict should have been")
+  .requiredOption("--assumption <id>", "assumption id")
+  .requiredOption("--expect <status>", "holding | broken | unverifiable | contested")
+  .option("--fixture <id>", "replay fixture pinning the corpus state")
+  .option("--note <text>", "why this is the right answer")
+  .option("--source <kind>", "curated | user_correction | retrospective", "curated")
+  .action(async (opts) => {
+    const { label } = await import("./label");
+    await label(opts);
+  });
+
 program.parseAsync();

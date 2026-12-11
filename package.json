@@ -11,7 +11,7 @@
     "st": "tsx cli/index.ts",
     "db:generate": "drizzle-kit generate",
     "db:migrate": "drizzle-kit migrate",
-    "test": "tsx tests/normalise.test.ts && tsx tests/chunker.test.ts && tsx tests/fuse.test.ts && tsx tests/transitions.test.ts"
+    "test": "tsx tests/normalise.test.ts && tsx tests/chunker.test.ts && tsx tests/fuse.test.ts && tsx tests/transitions.test.ts && tsx tests/score.test.ts"
   },
   "dependencies": {
     "@huggingface/transformers": "^4.3.2",
