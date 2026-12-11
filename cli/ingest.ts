@@ -14,7 +14,7 @@ export async function ingest(opts: { force?: boolean; concurrency?: number }) {
 
   console.log(`\nstill-true ingest · ${sources.length} sources · ${EMBEDDING_MODEL}\n`);
 
-  const summary = { unchanged: 0, updated: 0, gone: 0, unreachable: 0, chunks: 0 };
+  const summary = { unchanged: 0, updated: 0, gone: 0, unreachable: 0, empty: 0, chunks: 0 };
 
   await Promise.all(
     sources.map((src) =>
@@ -66,12 +66,22 @@ export async function ingest(opts: { force?: boolean; concurrency?: number }) {
 
         const parsed = chunkHtml(result.normalised.html);
         if (parsed.length === 0) {
-          summary.unreachable++;
+          // Counted apart from unreachable on purpose. The page answered; we
+          // failed to read it. Calling that "unreachable" sends whoever reads
+          // this output to check the network, which is the one thing already
+          // known to be working.
+          summary.empty++;
           await db
             .update(sourcesTable)
-            .set({ lastFetchedAt: started, lastError: "fetched but produced no chunks" })
+            .set({
+              lastFetchedAt: started,
+              lastError: `fetched ${result.normalised.html.length}B but produced no chunks`,
+            })
             .where(eq(sourcesTable.id, row.id));
-          console.log(`  empty       ${src.key.padEnd(22)} parsed to nothing`);
+          console.log(
+            `  empty       ${src.key.padEnd(22)} fetched ${result.normalised.html.length}B, ` +
+              `parsed to nothing — run with --inspect ${src.key}`,
+          );
           return;
         }
 
@@ -120,7 +130,8 @@ export async function ingest(opts: { force?: boolean; concurrency?: number }) {
 
   console.log(
     `\n  ${summary.updated} updated · ${summary.unchanged} unchanged · ` +
-      `${summary.gone} gone · ${summary.unreachable} unreachable · ${summary.chunks} chunks written\n`,
+      `${summary.gone} gone · ${summary.unreachable} unreachable · ` +
+      `${summary.empty} unparsed · ${summary.chunks} chunks written\n`,
   );
 
   await closeDb();

@@ -11,7 +11,11 @@ import { normalise, type Normalised } from "./normalise";
  */
 
 export type FetchOutcome =
-  | { kind: "ok"; normalised: Normalised; status: number }
+  // `raw` is kept alongside the normalised form for diagnostics only. When a
+  // page normalises to nothing, the normalised value cannot say why, and the
+  // answer is almost always visible in the first few hundred bytes of what
+  // the server actually sent.
+  | { kind: "ok"; normalised: Normalised; raw: string; status: number }
   | { kind: "gone"; status: number }
   | { kind: "unreachable"; detail: string };
 
@@ -54,7 +58,8 @@ export async function fetchSource(
         return { kind: "unreachable", detail: `HTTP ${res.status}` };
       }
 
-      return { kind: "ok", normalised: normalise(await res.text()), status: res.status };
+      const raw = await res.text();
+      return { kind: "ok", normalised: normalise(raw), raw, status: res.status };
     } catch (err) {
       lastDetail =
         err instanceof Error && err.name === "AbortError"

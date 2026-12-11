@@ -53,4 +53,13 @@ program
     await doctor();
   });
 
+program
+  .command("inspect")
+  .description("Show what one source produced at each ingest stage")
+  .argument("<key>", "source key from config/sources.yaml")
+  .action(async (key: string) => {
+    const { inspect } = await import("./inspect");
+    await inspect(key);
+  });
+
 program.parseAsync();
