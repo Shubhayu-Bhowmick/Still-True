@@ -63,6 +63,11 @@ ${description}
 THE ONLY DOCUMENTATION AVAILABLE TO CHECK AGAINST:
 ${corpus.map((c) => `- ${c.component}: ${c.url}`).join("\n")}
 
+The "component" field of each assumption MUST be one of these exact labels:
+${corpus.map((c) => c.component).join(", ")}
+Evidence is retrieved from that component's sources and nowhere else, so a
+label outside this list means the assumption can never be checked.
+
 Propose assumptions ONLY about the components in that list. The project
 depends on other things, and they matter, but there is no source here that
 could confirm or refute a claim about them — so a statement about one can

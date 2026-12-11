@@ -87,7 +87,7 @@ export async function check(opts: { project?: string; concurrency?: number }) {
   await Promise.all(
     toCheck.map((a) =>
       limit(async () => {
-        const v = await verify(a.statement);
+        const v = await verify(a.statement, { component: a.component });
         await db
           .insert(vTable)
           .values({

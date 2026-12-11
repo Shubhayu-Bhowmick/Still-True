@@ -31,6 +31,8 @@ export interface Hit {
 }
 
 export interface SearchOptions {
+  /** Restrict to sources for this component. Omit to search everything. */
+  component?: string | null;
   /** Candidates pulled from each arm before fusion. */
   perArm?: number;
   limit?: number;
@@ -50,12 +52,27 @@ export interface SearchOptions {
 const RRF_K = 60;
 const rrf = (rank: number) => 1 / (RRF_K + rank);
 
+/**
+ * Scope retrieval to one component when the caller knows which one it means.
+ *
+ * This is a hard filter rather than a boost, and the reason is correctness
+ * rather than precision. Gemini's documented "20 RPM" is not weak evidence
+ * about Groq's rate limits — it is not evidence at all, and a model handed
+ * both pages can read a number off the wrong vendor and be confident about
+ * it. Asking for Groq's free tier previously returned six Gemini chunks out
+ * of eight, every one of them a chance to answer the right question from the
+ * wrong product.
+ *
+ * It also makes "contested" mean something: two sources disagreeing about
+ * one component, rather than two vendors having different limits.
+ */
 export async function search(query: string, opts: SearchOptions = {}): Promise<Hit[]> {
   const perArm = opts.perArm ?? 20;
   const limit = opts.limit ?? 8;
   const minScore = opts.minScore ?? rrf(perArm) * 1.0001;
 
   // embedQuery, not embed: the instruction prefix belongs on the query only.
+  const component = opts.component ?? null;
   const vector = await embedQuery(query);
   const literal = `[${vector.join(",")}]`;
 
@@ -72,7 +89,9 @@ export async function search(query: string, opts: SearchOptions = {}): Promise<H
     with v as (
       select c.id, row_number() over (order by c.embedding <=> ${literal}::vector) as rank
       from chunks c
+      join sources s2 on s2.id = c.source_id
       where c.embedding is not null
+        and (${component}::text is null or s2.component = ${component})
       order by c.embedding <=> ${literal}::vector
       limit ${perArm}
     ),
@@ -94,11 +113,13 @@ export async function search(query: string, opts: SearchOptions = {}): Promise<H
              row_number() over (
                order by ts_rank(to_tsvector('english', c.content), q.tsq) desc, c.id
              ) as rank
-      from chunks c,
+      from chunks c
+           join sources s3 on s3.id = c.source_id,
            lateral (
              select replace(plainto_tsquery('english', ${query})::text, '&', '|')::tsquery as tsq
            ) q
       where q.tsq is not null
+        and (${component}::text is null or s3.component = ${component})
         and to_tsvector('english', c.content) @@ q.tsq
       limit ${perArm}
     )

@@ -67,9 +67,10 @@ program
   .description("Run one retrieval and show what comes back")
   .argument("<query>", "the statement to retrieve evidence for")
   .option("--limit <n>", "how many chunks", "8")
+  .option("--component <name>", "restrict to one component's sources")
   .action(async (query: string, opts) => {
     const { ask } = await import("./ask");
-    await ask(query, { limit: Number(opts.limit) });
+    await ask(query, { limit: Number(opts.limit), component: opts.component });
   });
 
 program.parseAsync();

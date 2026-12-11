@@ -9,11 +9,12 @@ import { closeDb } from "../lib/db/client.node";
  * retrieval failed to surface a page sitting right there in the index. Those
  * need opposite fixes, and nothing else in the system distinguishes them.
  */
-export async function ask(query: string, opts: { limit?: number }) {
+export async function ask(query: string, opts: { limit?: number; component?: string }) {
   const limit = opts.limit ?? 8;
-  console.log(`\nask · ${query}\n`);
+  const component = opts.component ?? null;
+  console.log(`\nask · ${query}${component ? `  [${component} only]` : ""}\n`);
 
-  const hits = await search(query, { limit });
+  const hits = await search(query, { limit, component });
 
   if (hits.length === 0) {
     console.log("  nothing retrieved — the corpus has no chunk that matches at all\n");

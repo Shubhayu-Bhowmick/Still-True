@@ -82,7 +82,10 @@ Rules that matter more than being helpful:
 Return JSON matching the schema.`;
 }
 
-export async function verify(statement: string): Promise<Verdict> {
+export async function verify(
+  statement: string,
+  opts: { component?: string | null } = {},
+): Promise<Verdict> {
   const started = Date.now();
   const base = {
     modelResolved: null as string | null,
@@ -92,7 +95,16 @@ export async function verify(statement: string): Promise<Verdict> {
 
   let hits: Hit[];
   try {
-    hits = await search(statement);
+    // Scoped to the assumption's own component. Another vendor's limits are
+    // not weak evidence about this one; they are a way to answer the right
+    // question from the wrong product.
+    hits = await search(statement, { component: opts.component ?? null });
+
+    // A component with no sources at all is a gap in the corpus, not a
+    // statement about the world. Falling back to an unscoped search here
+    // would be worse than returning nothing: it finds confident-looking
+    // evidence from whatever vendor happens to use similar words.
+
   } catch (err) {
     // Our retrieval broke. That is a statement about us, never about the world.
     return {
