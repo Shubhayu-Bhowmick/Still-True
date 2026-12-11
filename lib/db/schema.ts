@@ -52,15 +52,27 @@ export const labelSource = pgEnum("label_source", [
   "retrospective",
 ]);
 
-export const projects = pgTable("projects", {
+export const projects = pgTable(
+  "projects",
+  {
   id: uuid("id").primaryKey().defaultRandom(),
+  /**
+   * The URL. Unguessable rather than access-controlled: anyone with the link
+   * sees this project, nobody can enumerate anyone else's. That buys per-user
+   * isolation without accounts, OAuth or password resets — and keeps the
+   * property that someone can try the thing in five seconds, which a login
+   * screen destroys.
+   */
+  slug: text("slug").notNull(),
   name: text("name").notNull(),
   /** Parsed from package.json and lockfiles, or declared by hand. */
   stack: jsonb("stack").notNull(),
   /** Prose. What the project does decides which facts are load-bearing. */
   description: text("description").notNull().default(""),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
-});
+  },
+  (t) => [uniqueIndex("projects_slug_key").on(t.slug)],
+);
 
 export const sources = pgTable(
   "sources",
