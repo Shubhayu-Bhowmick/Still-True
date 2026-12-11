@@ -1,0 +1,1 @@
+ALTER TABLE "sources" ADD COLUMN "component" text DEFAULT 'unknown' NOT NULL;

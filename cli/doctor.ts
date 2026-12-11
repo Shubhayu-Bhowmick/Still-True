@@ -73,6 +73,17 @@ export async function doctor() {
     .catch(() => []);
   ok("embedding column is 384-dimensional", dim[0]?.atttypmod === 384, dim[0] ? `got ${dim[0].atttypmod}` : "");
 
+  const unlabelled = await db
+    .execute<{ key: string }>(
+      sql`select key from sources where component is null or component = 'unknown'`,
+    )
+    .then((r) => r.rows ?? r);
+  ok(
+    "every source has a component",
+    unlabelled.length === 0,
+    unlabelled.length ? `${unlabelled.map((u) => u.key).join(", ")} — re-run ingest` : "",
+  );
+
   const [{ n }] = await db
     .execute<{ n: string }>(sql`select count(*)::text as n from chunks`)
     .then((r) => r.rows ?? r);

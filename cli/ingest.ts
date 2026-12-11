@@ -24,10 +24,14 @@ export async function ingest(opts: { force?: boolean; concurrency?: number }) {
       limit(async () => {
         const [row] = await db
           .insert(sourcesTable)
-          .values({ key: src.key, url: src.url })
+          .values({ key: src.key, url: src.url, component: src.component })
+          // Component is updated on every ingest, not only on insert.
+          // config/sources.yaml is the source of truth for it, and a row that
+          // kept a stale label would be invisible to scoped retrieval while
+          // looking perfectly healthy in the table.
           .onConflictDoUpdate({
             target: sourcesTable.url,
-            set: { key: src.key },
+            set: { key: src.key, component: src.component },
           })
           .returning();
 

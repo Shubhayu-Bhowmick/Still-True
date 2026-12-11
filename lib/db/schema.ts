@@ -84,6 +84,14 @@ export const sources = pgTable(
     key: text("key").notNull(),
     url: text("url").notNull(),
     /**
+     * Which part of the stack this source documents. It lives in
+     * config/sources.yaml and belongs here too, because retrieval scopes by
+     * it — an assumption about Groq must never be judged against Gemini's
+     * pages. Keeping it only in the config file meant the database could not
+     * answer the one question retrieval needed to ask.
+     */
+    component: text("component").notNull().default("unknown"),
+    /**
      * Hash of the NORMALISED text, not the raw response. Documentation pages
      * carry rotating build ids, nav menus and "last updated" stamps that
      * change on every fetch; hashing those would mark every page as changed
