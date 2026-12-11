@@ -45,4 +45,12 @@ program
     await label(opts);
   });
 
+program
+  .command("doctor")
+  .description("Check the database is shaped the way the code assumes")
+  .action(async () => {
+    const { doctor } = await import("./doctor");
+    await doctor();
+  });
+
 program.parseAsync();
