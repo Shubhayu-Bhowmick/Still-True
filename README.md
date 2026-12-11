@@ -127,10 +127,22 @@ npm run st -- ingest    # fetches, chunks and embeds the sources in config/sourc
 After that, `/start` works end to end: describe a stack, approve the proposed
 statements, and the dashboard appears at `/p/<slug>`.
 
-To check them on a schedule:
+### The nightly run
+
+`.github/workflows/nightly.yml` re-reads the documentation and re-verifies
+every project at 21:17 UTC. It needs two repository secrets, under
+Settings > Secrets and variables > Actions:
+
+- `DATABASE_URL_UNPOOLED`
+- `GROQ_API_KEY`
+
+A change is confirmed only when two runs in a row agree, so the schedule is
+what turns a first sighting into a finding. To run it by hand:
 
 ```bash
-npm run st -- check
+npm run st -- check          # the newest project
+npm run st -- check --all    # every project
+npm run st -- projects       # list them; --remove <slug> deletes one
 ```
 
 ### The internal accuracy metric

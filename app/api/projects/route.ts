@@ -24,7 +24,7 @@ export async function POST(request: Request) {
   try {
     body = await request.json();
   } catch {
-    return NextResponse.json({ error: "expected JSON" }, { status: 400 });
+    return NextResponse.json({ error: "The request was not valid JSON." }, { status: 400 });
   }
 
   const name = typeof body.name === "string" && body.name.trim() ? body.name.trim().slice(0, 120) : "Untitled project";
@@ -44,7 +44,7 @@ export async function POST(request: Request) {
     : [];
 
   if (approved.length === 0) {
-    return NextResponse.json({ error: "keep at least one assumption" }, { status: 400 });
+    return NextResponse.json({ error: "Keep at least one statement to watch." }, { status: 400 });
   }
 
   const slug = newSlug();
@@ -69,6 +69,6 @@ export async function POST(request: Request) {
     return NextResponse.json({ slug }, { status: 201 });
   } catch (err) {
     console.error("project create failed", err);
-    return NextResponse.json({ error: "could not save that just now" }, { status: 503 });
+    return NextResponse.json({ error: "The watch list could not be saved right now. Try again in a minute." }, { status: 503 });
   }
 }

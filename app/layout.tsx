@@ -1,11 +1,15 @@
 import type { Metadata } from "next";
-import { Geist, Geist_Mono } from "next/font/google";
+// Self-hosted from npm rather than fetched from Google at build time, so a
+// build never depends on a third-party host being reachable.
+import "@fontsource-variable/newsreader/opsz.css";
+import "@fontsource-variable/newsreader/opsz-italic.css";
+import "@fontsource/ibm-plex-sans/latin-400.css";
+import "@fontsource/ibm-plex-sans/latin-500.css";
+import "@fontsource/ibm-plex-sans/latin-600.css";
+import "@fontsource/ibm-plex-mono/latin-400.css";
 import "./globals.css";
 
-const geistSans = Geist({ variable: "--font-geist-sans", subsets: ["latin"] });
-const geistMono = Geist_Mono({ variable: "--font-geist-mono", subsets: ["latin"] });
-
-const SITE = "https://still-true.vercel.app";
+const SITE = "https://stilltrue-kappa.vercel.app";
 const DESCRIPTION =
   "A standing sanity check on the external facts your project depends on. Declare your stack; Still True re-verifies what you are relying on against live documentation and tells you when one stops being true.";
 
@@ -24,7 +28,9 @@ export const metadata: Metadata = {
     "RAG",
     "verification",
   ],
-  authors: [{ name: "Shubhayu Bhowmick", url: "https://github.com/Shubhayu-Bhowmick" }],
+  authors: [
+    { name: "Shubhayu Bhowmick", url: "https://github.com/Shubhayu-Bhowmick" },
+  ],
   openGraph: {
     type: "website",
     url: SITE,
@@ -32,16 +38,17 @@ export const metadata: Metadata = {
     title: "Still True",
     description: DESCRIPTION,
   },
-  twitter: { card: "summary_large_image", title: "Still True", description: DESCRIPTION },
+  twitter: {
+    card: "summary_large_image",
+    title: "Still True",
+    description: DESCRIPTION,
+  },
   robots: { index: true, follow: true },
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
-    <html
-      lang="en"
-      className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`}
-    >
+    <html lang="en" className="h-full antialiased">
       <body className="min-h-full flex flex-col">{children}</body>
     </html>
   );

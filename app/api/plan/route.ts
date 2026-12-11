@@ -13,7 +13,7 @@ export async function POST(request: Request) {
   try {
     body = await request.json();
   } catch {
-    return NextResponse.json({ error: "expected JSON" }, { status: 400 });
+    return NextResponse.json({ error: "The request was not valid JSON." }, { status: 400 });
   }
 
   const stack = Array.isArray(body.stack)
@@ -23,12 +23,12 @@ export async function POST(request: Request) {
 
   if (stack.length === 0 && description.length < 10) {
     return NextResponse.json(
-      { error: "tell me what you are building, or list some dependencies" },
+      { error: "Write a sentence or two about the project and the services it uses." },
       { status: 400 },
     );
   }
   if (description.length > 2000) {
-    return NextResponse.json({ error: "description is too long" }, { status: 400 });
+    return NextResponse.json({ error: "That description is too long. Keep it under 2,000 characters." }, { status: 400 });
   }
 
   try {
@@ -42,7 +42,7 @@ export async function POST(request: Request) {
     // request contains whatever the user typed.
     console.error("plan failed", err);
     return NextResponse.json(
-      { error: "could not propose assumptions just now" },
+      { error: "The watch list could not be proposed right now. Try again in a minute." },
       { status: 503 },
     );
   }

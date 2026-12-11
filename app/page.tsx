@@ -1,214 +1,253 @@
 import Link from "next/link";
-import type { CSSProperties } from "react";
+import { Mark, REPO, SiteHeader, StatusLabel, type Status } from "./ui";
 
-const REPO = "https://github.com/Shubhayu-Bhowmick/Still-True";
-
-const delay = (ms: number) => ({ "--delay": `${ms}ms` }) as CSSProperties;
-
-const STATES = [
+const EXAMPLE: { status: Status; statement: string; component: string }[] = [
   {
-    name: "holding",
-    colour: "text-holding",
-    line: "Evidence retrieved, and it supports the statement.",
+    status: "holding",
+    statement: "Groq returns HTTP 429 when a rate limit is exceeded.",
+    component: "groq",
   },
   {
-    name: "broken",
-    colour: "text-broken",
-    line: "Evidence retrieved, and it contradicts the statement. You have been told something.",
+    status: "holding",
+    statement: "Gemini's free tier has no spend-based rate limit.",
+    component: "gemini",
   },
   {
-    name: "unverifiable",
-    colour: "text-watch",
-    line: "Nothing contradicts it. The sentence that supported it is simply gone, and nothing replaced it.",
+    status: "holding",
+    statement:
+      "Drizzle has native support for PostgreSQL through the node-postgres driver.",
+    component: "drizzle",
+  },
+];
+
+const OUTCOMES: { status: Status; line: string }[] = [
+  {
+    status: "holding",
+    line: "The documentation was read, and it still says this.",
   },
   {
-    name: "contested",
-    colour: "text-watch",
-    line: "Two sources disagree and neither supersedes the other. Picking a winner would be guessing.",
+    status: "broken",
+    line: "The documentation was read, and it now says something else.",
+  },
+  {
+    status: "unverifiable",
+    line: "Nothing contradicts it, but the passage that supported it is gone.",
+  },
+  {
+    status: "contested",
+    line: "Two sources for the same product disagree, and neither replaces the other.",
+  },
+];
+
+const STEPS = [
+  {
+    h: "Describe your stack",
+    p: "A sentence or two about what you are building and which services it runs on.",
+  },
+  {
+    h: "It reads the documentation",
+    p: "Still True reads the current docs for those services and writes down the specific facts your project leans on, with the figures copied from the page.",
+  },
+  {
+    h: "Keep what you rely on",
+    p: "You see every proposed statement and drop the ones that do not matter to you. Nothing is watched that you did not agree to.",
+  },
+  {
+    h: "Each one is re-checked every night",
+    p: "Each statement is verified on its own, against its own product's pages. A change is recorded once a second run agrees with the first.",
   },
 ];
 
 export default function Home() {
   return (
     <>
-      <header className="mx-auto w-full max-w-5xl px-6 pt-8 sm:px-10">
-        <nav className="flex items-center justify-between">
-          <span className="font-mono text-sm tracking-tight">still&#8202;true</span>
-          <a
-            href={REPO}
-            className="font-mono text-sm text-ink-2 underline decoration-rule underline-offset-4 transition hover:text-ink hover:decoration-ink"
-          >
-            GitHub
-          </a>
-        </nav>
-      </header>
+      <SiteHeader />
 
       <main className="mx-auto w-full max-w-5xl flex-1 px-6 sm:px-10">
-        <section className="pt-20 pb-24 sm:pt-28">
-          <p className="eyebrow rise">A standing sanity check</p>
-          <h1
-            className="rise mt-6 max-w-3xl text-[clamp(2.4rem,5.4vw,4.2rem)] font-extrabold leading-[1.04] tracking-[-0.03em]"
-            style={delay(60)}
-          >
+        <section className="pt-16 sm:pt-24">
+          <h1 className="max-w-4xl font-serif text-[clamp(2.5rem,5.6vw,4.4rem)] font-medium leading-[1.05] tracking-[-0.02em]">
             You already believe things about your stack that stopped being true.
           </h1>
-          <p
-            className="rise mt-7 max-w-xl text-lg leading-relaxed text-ink-2"
-            style={delay(140)}
-          >
-            A free tier gets cut. A default changes. A sentence is quietly deleted from a
-            documentation page with no changelog entry. None of it throws at the moment it
-            happens — you find out days later from a 429, a timeout, or a number that was
-            wrong all along.
+          <p className="mt-7 max-w-2xl text-lg leading-relaxed text-ink-2">
+            A free tier gets cut. A default changes. A page moves. None of it
+            throws an error when it happens. Still True keeps a list of the
+            documented facts your project depends on, re-reads the documentation
+            every night, and shows you which ones no longer hold.
           </p>
-          <p
-            className="rise mt-5 max-w-xl text-lg leading-relaxed text-ink-2"
-            style={delay(200)}
-          >
-            Still True holds the list of things your project assumes, re-checks each one
-            against live sources, and tells you the moment one stops holding.
-          </p>
-
-          <div className="rise mt-10 flex flex-wrap items-center gap-4" style={delay(280)}>
-            <Link
-              href="/start"
-              className="rounded-full bg-ink px-6 py-3 text-sm font-semibold text-paper transition hover:opacity-90"
-            >
+          <div className="mt-9 flex flex-wrap items-center gap-3">
+            <Link href="/start" className="btn">
               Describe your stack
             </Link>
-            <a
-              href={REPO}
-              className="rounded-full border border-rule px-6 py-3 text-sm font-semibold transition hover:border-ink/40"
-            >
+            <a href={REPO} className="btn-quiet">
               Read the source
             </a>
-            <a
-              href="#how"
-              className="text-sm font-semibold text-ink-2 underline underline-offset-4 transition hover:text-ink"
-            >
-              How it works
-            </a>
           </div>
         </section>
 
-        <section className="rise pb-28" style={delay(360)}>
-          <p className="eyebrow">What it looks like when it catches one</p>
-          <div className="mt-6 overflow-hidden rounded-2xl border border-rule bg-surface">
-            <div className="flex flex-wrap items-center gap-3 border-b border-rule px-6 py-4 sm:px-8">
-              <span className="chip text-broken">broken</span>
-              <span className="font-mono text-sm text-ink-2">gemini-3.8-flash</span>
-              <span className="ml-auto font-mono text-xs text-ink-3">
-                held since 3 Oct &middot; broke 10 Dec
-              </span>
+        <section className="pt-16 pb-24 sm:pt-20" aria-labelledby="example">
+          <div className="overflow-hidden rounded-lg border border-rule bg-surface">
+            <div className="flex flex-wrap items-baseline justify-between gap-2 border-b border-rule bg-wash px-5 py-3 sm:px-7">
+              <h2 id="example" className="text-sm font-medium text-ink-2">
+                A watch list, after one night
+              </h2>
+              <p className="text-sm text-ink-3">Example rows</p>
             </div>
-            <div className="px-6 py-7 sm:px-8">
-              <p className="text-xl leading-snug sm:text-2xl">
-                Gemini&rsquo;s free tier allows at least 100 requests per day
-              </p>
-              <div className="mt-6 grid gap-4 sm:grid-cols-2">
-                <div className="rounded-xl bg-paper px-5 py-4">
-                  <p className="font-mono text-xs text-ink-3">the documentation says</p>
-                  <p className="mt-2 text-3xl font-semibold tabular-nums">250</p>
-                  <p className="mt-1 font-mono text-xs text-ink-3">unchanged since 3 Oct</p>
+
+            <ul>
+              {EXAMPLE.map((row) => (
+                <li
+                  key={row.statement}
+                  className="grid gap-x-6 gap-y-2 border-b border-rule px-5 py-5 sm:grid-cols-[9.5rem_1fr_auto] sm:items-baseline sm:px-7"
+                >
+                  <StatusLabel status={row.status} />
+                  <p className="statement">{row.statement}</p>
+                  <span className="chip justify-self-start">
+                    {row.component}
+                  </span>
+                </li>
+              ))}
+
+              <li className="grid gap-x-6 gap-y-2 px-5 py-5 sm:grid-cols-[9.5rem_1fr_auto] sm:items-baseline sm:px-7">
+                <StatusLabel status="moved" />
+                <div>
+                  <p className="statement">
+                    <span className="strike-draw">
+                      Gemini&rsquo;s rate limits are published at
+                      ai.google.dev/gemini-api/docs/rate-limits.
+                    </span>
+                  </p>
+                  <p className="mt-3 max-w-2xl leading-relaxed text-ink-2">
+                    That address now redirects to{" "}
+                    <span className="font-mono text-[0.9em] text-ink">
+                      aistudio.google.com/docs/rate-limits.md
+                    </span>
+                    . The request still ends in 200 OK, so nothing that only
+                    checks the status code would notice.
+                  </p>
                 </div>
-                <div className="rounded-xl bg-paper px-5 py-4">
-                  <p className="font-mono text-xs text-ink-3">a 429 response says</p>
-                  <p className="mt-2 text-3xl font-semibold tabular-nums text-broken">20</p>
-                  <p className="mt-1 font-mono text-xs text-ink-3">observed 10 Dec</p>
-                </div>
-              </div>
-              <p className="mt-6 text-sm leading-relaxed text-ink-2">
-                Both sources are live. Neither is lying. A table has to pick one and be
-                wrong half the time — so this shows you both, with their dates, and says
-                plainly that they disagree.
-              </p>
-            </div>
+                <span className="chip justify-self-start">gemini</span>
+              </li>
+            </ul>
           </div>
+
+          <p className="mt-5 max-w-2xl leading-relaxed text-ink-2">
+            The last row happened. On 11 December 2026, while this project was
+            being built, one of its own four sources moved to a different site.
+            The old address redirected quietly, and the first run reported the
+            page as read. It had read an empty app shell.
+          </p>
         </section>
 
-        <section className="rule py-20">
-          <p className="eyebrow">Four states, and the fourth is the point</p>
-          <div className="mt-10 grid gap-x-12 gap-y-9 sm:grid-cols-2">
-            {STATES.map((s) => (
-              <div key={s.name}>
-                <span className={`chip ${s.colour}`}>{s.name}</span>
-                <p className="mt-4 leading-relaxed text-ink-2">{s.line}</p>
+        <section className="rule py-20" aria-labelledby="outcomes">
+          <h2
+            id="outcomes"
+            className="font-serif text-3xl font-medium tracking-tight"
+          >
+            Four outcomes
+          </h2>
+          <dl className="mt-10 grid gap-x-14 gap-y-9 sm:grid-cols-2">
+            {OUTCOMES.map((o) => (
+              <div key={o.status}>
+                <dt>
+                  <StatusLabel status={o.status} />
+                </dt>
+                <dd className="mt-2 text-lg leading-relaxed text-ink-2">
+                  {o.line}
+                </dd>
               </div>
             ))}
-          </div>
+          </dl>
           <p className="mt-12 max-w-2xl text-lg leading-relaxed">
             <span className="font-semibold">
               Unverifiable is not a softer kind of broken.
             </span>{" "}
-            Broken means a source now says otherwise. Unverifiable means the ground your
-            belief stood on is gone — it may still be true, but there is no longer any
-            reason to think so. A monitor that reports only contradictions calls that
-            all clear.
+            Broken means a source now says otherwise. Unverifiable means the
+            ground the belief stood on is gone. It may still be true, but there
+            is no longer a reason to think so, and a monitor that only reports
+            contradictions would call that all clear.
           </p>
         </section>
 
-        <section id="how" className="rule py-20">
-          <p className="eyebrow">How it works</p>
-          <ol className="mt-10 grid gap-10 sm:grid-cols-3">
-            {[
-              {
-                n: "01",
-                h: "Declare your stack",
-                p: "Your dependencies, and a sentence about what the project does. The second part matters more — a lockfile says what you use, not what you are relying on.",
-              },
-              {
-                n: "02",
-                h: "An agent proposes what to watch",
-                p: "It turns your stack into falsifiable statements. You keep, edit or discard each one, because an alert about something nobody endorsed is how a channel gets muted.",
-              },
-              {
-                n: "03",
-                h: "Each one is re-checked, alone",
-                p: "One verifier per statement, each doing its own retrieval and seeing nothing of the others, so they cannot anchor on each other&rsquo;s conclusions.",
-              },
-            ].map((step) => (
-              <li key={step.n}>
-                <span className="font-mono text-xs text-ink-3">{step.n}</span>
-                <h3 className="mt-3 text-lg font-semibold">{step.h}</h3>
-                <p
-                  className="mt-3 leading-relaxed text-ink-2"
-                  dangerouslySetInnerHTML={{ __html: step.p }}
-                />
+        <section
+          id="how"
+          className="rule scroll-mt-8 py-20"
+          aria-labelledby="how-title"
+        >
+          <h2
+            id="how-title"
+            className="font-serif text-3xl font-medium tracking-tight"
+          >
+            How it works
+          </h2>
+          <ol className="mt-10 grid gap-x-14 gap-y-10 sm:grid-cols-2">
+            {STEPS.map((step, i) => (
+              <li key={step.h} className="grid grid-cols-[2.25rem_1fr] gap-x-2">
+                <span
+                  className="font-serif text-2xl leading-7 text-ink-3"
+                  aria-hidden
+                >
+                  {i + 1}
+                </span>
+                <div>
+                  <h3 className="text-lg font-semibold leading-7">{step.h}</h3>
+                  <p className="mt-2 leading-relaxed text-ink-2">{step.p}</p>
+                </div>
               </li>
             ))}
           </ol>
         </section>
 
-        <section className="rule py-20">
-          <p className="eyebrow">What it will not do</p>
-          <div className="mt-8 max-w-2xl space-y-5 text-lg leading-relaxed text-ink-2">
+        <section className="rule py-20" aria-labelledby="limits">
+          <h2
+            id="limits"
+            className="font-serif text-3xl font-medium tracking-tight"
+          >
+            What it will not do
+          </h2>
+          <div className="mt-8 max-w-2xl space-y-6 text-lg leading-relaxed text-ink-2">
             <p>
-              <span className="font-semibold text-ink">It does not guess.</span> If
-              retrieval finds nothing that speaks to a statement, the answer is
-              unverifiable and the reason is recorded. It will not hand thin context to a
-              model and let it improvise a confident verdict.
+              <span className="font-semibold text-ink">It does not guess.</span>{" "}
+              If nothing in the documentation speaks to a statement, the answer
+              is unverifiable and the reason is recorded. The model is never
+              asked to judge a claim against pages that do not cover it.
             </p>
             <p>
-              <span className="font-semibold text-ink">It does not alert twice.</span> A
-              statement broken for nine days produces no alert on day nine. It produced
-              one on day one. Notifications are for transitions; the dashboard is for
-              state.
+              <span className="font-semibold text-ink">
+                It does not judge one product by another&rsquo;s pages.
+              </span>{" "}
+              A statement about Groq is checked against Groq&rsquo;s
+              documentation only. Another vendor&rsquo;s limits are not weak
+              evidence; they are the wrong evidence.
             </p>
             <p>
-              <span className="font-semibold text-ink">It does not trust itself.</span>{" "}
-              Every verdict records what was retrieved and which model answered, and the
-              whole run replays byte-identically from stored inputs. A verdict that cannot
-              be reproduced cannot be debugged, and an alert you cannot debug is one you
-              eventually ignore.
+              <span className="font-semibold text-ink">
+                It does not hide its working.
+              </span>{" "}
+              Every verdict keeps the passages it read and a link to the page
+              they came from, so a wrong verdict can be seen to be wrong.
             </p>
+          </div>
+
+          <div className="mt-12 flex flex-wrap items-center gap-3">
+            <Link href="/start" className="btn">
+              Describe your stack
+            </Link>
+            <span className="text-ink-3">
+              No account. You get a private link to your list.
+            </span>
           </div>
         </section>
       </main>
 
-      <footer className="rule mx-auto mt-12 w-full max-w-5xl px-6 py-10 sm:px-10">
-        <div className="flex flex-wrap items-center justify-between gap-4 font-mono text-xs text-ink-3">
-          <span>still true &middot; MIT</span>
-          <a href={REPO} className="transition hover:text-ink">
+      <footer className="border-t border-rule">
+        <div className="mx-auto flex w-full max-w-5xl flex-wrap items-center justify-between gap-4 px-6 py-8 text-sm text-ink-3 sm:px-10">
+          <span className="inline-flex items-center gap-2">
+            <span className="text-holding">
+              <Mark status="holding" />
+            </span>
+            Still True, MIT licensed
+          </span>
+          <a href={REPO} className="hover:text-ink">
             github.com/Shubhayu-Bhowmick/Still-True
           </a>
         </div>

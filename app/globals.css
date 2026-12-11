@@ -1,25 +1,28 @@
 @import "tailwindcss";
 
 /*
- * Colour carries meaning here and nowhere else. The three state colours are
- * the only hues on the page, because they are the only thing on the page that
- * means something — a product about telling four outcomes apart should not
- * spend colour on decoration.
+ * The page is a document with annotations on it. Statements are set in a
+ * text serif because they are quoted claims; everything the tool says about
+ * them is set in a sans, in the margin's voice. The three state colours and
+ * the pen blue are the only hues, and each one means something.
  */
 @theme {
-  --color-paper: #faf9f6;
+  --color-paper: #fbfcfd;
   --color-surface: #ffffff;
-  --color-ink: #16150f;
-  --color-ink-2: #6a675c;
-  --color-ink-3: #9a968a;
-  --color-rule: #e4e1d8;
+  --color-wash: #eef1f6;
+  --color-ink: #10182b;
+  --color-ink-2: #465066;
+  --color-ink-3: #687389;
+  --color-rule: #dbe1ea;
+  --color-pen: #2447d6;
 
-  --color-holding: #3f7a4e;
-  --color-broken: #b03a26;
-  --color-watch: #96661a;
+  --color-holding: #1d7a4c;
+  --color-broken: #c2331f;
+  --color-watch: #955f00;
 
-  --font-sans: var(--font-geist-sans), ui-sans-serif, system-ui, sans-serif;
-  --font-mono: var(--font-geist-mono), ui-monospace, monospace;
+  --font-sans: "IBM Plex Sans", ui-sans-serif, system-ui, sans-serif;
+  --font-serif: "Newsreader Variable", "Iowan Old Style", Georgia, serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, monospace;
 }
 
 @layer base {
@@ -33,8 +36,13 @@
     -webkit-font-smoothing: antialiased;
   }
   ::selection {
-    background: #16150f;
-    color: #faf9f6;
+    background: var(--color-pen);
+    color: #ffffff;
+  }
+  :focus-visible {
+    outline: 2px solid var(--color-pen);
+    outline-offset: 3px;
+    border-radius: 2px;
   }
 }
 
@@ -43,44 +51,118 @@
   border-top: 1px solid var(--color-rule);
 }
 
+/* A quiet label. Sentence case, no tracking: it names, it does not shout. */
 @utility eyebrow {
-  font-family: var(--font-mono);
-  font-size: 0.72rem;
-  letter-spacing: 0.16em;
-  text-transform: uppercase;
+  font-size: 0.875rem;
+  font-weight: 500;
   color: var(--color-ink-3);
 }
 
+/* A quoted claim. */
+@utility statement {
+  font-family: var(--font-serif);
+  font-size: 1.3rem;
+  line-height: 1.38;
+  letter-spacing: -0.005em;
+}
+
+/* Which part of the stack a statement belongs to. */
 @utility chip {
   display: inline-flex;
   align-items: center;
-  font-family: var(--font-mono);
-  font-size: 0.7rem;
-  letter-spacing: 0.06em;
-  padding: 0.18rem 0.55rem;
-  border-radius: 999px;
-  border: 1px solid currentColor;
+  font-size: 0.75rem;
+  font-weight: 500;
+  line-height: 1;
+  padding: 0.3rem 0.5rem;
+  border-radius: 4px;
+  background: var(--color-wash);
+  color: var(--color-ink-2);
 }
 
-/* Entrance, kept to opacity and transform so it costs nothing to composite. */
-@utility rise {
-  animation: rise 0.7s cubic-bezier(0.22, 0.61, 0.36, 1) both;
-  animation-delay: var(--delay, 0ms);
+@utility btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 0.95rem;
+  font-weight: 500;
+  padding: 0.7rem 1.15rem;
+  border-radius: 6px;
+  background: var(--color-pen);
+  color: #ffffff;
+  transition: background-color 0.15s;
+  &:hover {
+    background: #1b37ad;
+  }
+  &:disabled {
+    opacity: 0.4;
+    cursor: not-allowed;
+  }
 }
 
-@keyframes rise {
+@utility btn-quiet {
+  display: inline-flex;
+  align-items: center;
+  font-size: 0.95rem;
+  font-weight: 500;
+  padding: 0.7rem 1.15rem;
+  border-radius: 6px;
+  border: 1px solid var(--color-rule);
+  color: var(--color-ink);
+  transition: border-color 0.15s;
+  &:hover {
+    border-color: var(--color-ink-3);
+  }
+}
+
+@utility link {
+  color: var(--color-pen);
+  text-decoration: underline;
+  text-decoration-color: color-mix(in srgb, var(--color-pen) 35%, transparent);
+  text-underline-offset: 3px;
+  &:hover {
+    text-decoration-color: var(--color-pen);
+  }
+}
+
+/*
+ * A claim that no longer holds is struck through, the way a proofreader
+ * would. On the landing page the line is drawn once on load; that is the one
+ * piece of unprompted motion on the site.
+ */
+@utility struck {
+  text-decoration: line-through;
+  text-decoration-color: var(--color-broken);
+  text-decoration-thickness: 1.5px;
+  color: var(--color-ink-2);
+}
+
+@utility strike-draw {
+  background-image: linear-gradient(var(--color-broken), var(--color-broken));
+  background-repeat: no-repeat;
+  background-position: 0 56%;
+  background-size: 100% 1.5px;
+  color: var(--color-ink-2);
+  -webkit-box-decoration-break: clone;
+  box-decoration-break: clone;
+  animation: strike 0.9s 0.7s cubic-bezier(0.6, 0, 0.2, 1) both;
+}
+
+@keyframes strike {
   from {
-    opacity: 0;
-    transform: translateY(10px);
+    background-size: 0% 1.5px;
+    color: var(--color-ink);
   }
   to {
-    opacity: 1;
-    transform: none;
+    background-size: 100% 1.5px;
+    color: var(--color-ink-2);
   }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .rise {
+  .strike-draw {
     animation: none;
+  }
+  html {
+    scroll-behavior: auto;
   }
 }

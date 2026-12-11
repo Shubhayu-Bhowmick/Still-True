@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { SiteHeader } from "../../ui";
 import { useEffect } from "react";
 
 /**
@@ -24,32 +25,28 @@ export default function ProjectError({
   }, [error]);
 
   return (
-    <section className="mx-auto max-w-4xl px-6 py-16">
-      <p className="eyebrow text-watch">the check failed, not your stack</p>
-      <h1 className="mt-3 max-w-xl text-2xl leading-tight tracking-tight">
-        This page could not read its own verdicts.
-      </h1>
-      <p className="mt-4 max-w-xl text-[15px] leading-relaxed text-ink-2">
-        Nothing above should be read as a finding. The last run&rsquo;s results are
-        still recorded — this is the page failing to fetch them, which says nothing
-        about whether anything you depend on has changed.
-      </p>
-
-      <div className="mt-8 flex flex-wrap items-center gap-4">
-        <button
-          onClick={reset}
-          className="rounded-sm bg-ink px-5 py-2.5 text-sm text-paper transition-opacity hover:opacity-85"
-        >
-          Try again
-        </button>
-        <Link href="/" className="text-sm text-ink-2 underline underline-offset-4 hover:text-ink">
-          Back to the start
-        </Link>
-      </div>
-
-      {error.digest && (
-        <p className="mt-8 font-mono text-[12px] text-ink-3">reference {error.digest}</p>
-      )}
-    </section>
+    <>
+      <SiteHeader />
+      <section className="mx-auto w-full max-w-5xl px-6 py-16 sm:px-10">
+        <h1 className="font-serif text-4xl font-medium tracking-tight">
+          This page could not load its verdicts
+        </h1>
+        <p className="mt-4 max-w-xl text-lg leading-relaxed text-ink-2">
+          The page failed, not your stack. The last run&rsquo;s results are
+          still saved, and nothing here says anything you depend on has changed.
+        </p>
+        <div className="mt-8 flex flex-wrap items-center gap-5">
+          <button onClick={reset} className="btn">
+            Load it again
+          </button>
+          <Link href="/" className="link text-sm">
+            Back to the home page
+          </Link>
+        </div>
+        {error.digest && (
+          <p className="mt-8 text-sm text-ink-3">Reference {error.digest}</p>
+        )}
+      </section>
+    </>
   );
 }
