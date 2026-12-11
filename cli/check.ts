@@ -32,20 +32,42 @@ function label(status: string, reason: string): string {
   return status;
 }
 
-export async function check(opts: { project?: string; concurrency?: number }) {
-  const limit = pLimit(opts.concurrency ?? 4);
+export async function check(opts: { project?: string; all?: boolean; concurrency?: number }) {
+  // The scheduled run checks every project; by hand, the newest is usually
+  // the one you mean.
+  const targets = opts.all
+    ? await db.select().from(pTable).orderBy(pTable.createdAt)
+    : opts.project
+      ? await db.select().from(pTable).where(eq(pTable.slug, opts.project))
+      : await db.select().from(pTable).orderBy(desc(pTable.createdAt)).limit(1);
+
+  if (targets.length === 0) {
+    console.error("no project found — create one first");
+    await closeDb();
+    process.exit(1);
+  }
+
+  // One project failing must not stop the others being checked, but the run
+  // as a whole still has to report that it happened.
+  let failed = 0;
+  for (const project of targets) {
+    try {
+      await checkProject(project, opts.concurrency ?? 1);
+    } catch (err) {
+      failed++;
+      console.error(`\n  ${project.name}: check failed — ${err instanceof Error ? err.message : err}\n`);
+    }
+  }
+
+  await closeDb();
+  if (failed > 0) process.exit(1);
+}
+
+async function checkProject(project: typeof pTable.$inferSelect, concurrency: number) {
+  const limit = pLimit(concurrency);
   // One timestamp, taken once and threaded through. Components calling the
   // clock independently is a determinism leak that no model-level test finds.
   const now = new Date();
-
-  const project = opts.project
-    ? await db.query.projects.findFirst({ where: eq(pTable.slug, opts.project) })
-    : (await db.select().from(pTable).orderBy(desc(pTable.createdAt)).limit(1))[0];
-
-  if (!project) {
-    console.error("no project found — create one first");
-    process.exit(1);
-  }
 
   const watched = await db
     .select()
@@ -59,9 +81,8 @@ export async function check(opts: { project?: string; concurrency?: number }) {
 
   if (toCheck.length === 0) {
     console.log(
-      `\n  ${watched.length} assumptions still awaiting approval, none being checked.\n`,
+      `\n  ${project.name}: ${watched.length} assumptions awaiting approval, none being checked.\n`,
     );
-    await closeDb();
     return;
   }
 
@@ -216,5 +237,4 @@ export async function check(opts: { project?: string; concurrency?: number }) {
       `  ·  coverage ${(coverage * 100).toFixed(0)}%${degraded ? " (degraded, notifications held)" : ""}\n`,
   );
 
-  await closeDb();
 }

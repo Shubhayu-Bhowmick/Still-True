@@ -1,0 +1,54 @@
+name: nightly check
+
+# Re-read the documentation, then re-verify every project's watch list.
+# A change is only confirmed when two runs in a row agree, so this schedule is
+# what turns a first sighting into a finding.
+
+on:
+  schedule:
+    # 21:17 UTC, 02:47 IST. Off the hour so it is not queued behind every
+    # other scheduled job on GitHub, and clear of Model Canary's runs, which
+    # share the same Groq allowance.
+    - cron: "17 21 * * *"
+  workflow_dispatch:
+
+concurrency:
+  group: nightly-check
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    # Most of a run is waiting on a per-minute rate limit, about half a minute
+    # per assumption.
+    timeout-minutes: 120
+    env:
+      DATABASE_URL_UNPOOLED: ${{ secrets.DATABASE_URL_UNPOOLED }}
+      GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - run: npm ci
+
+      # The embedding model is about 30 MB and does not change.
+      - uses: actions/cache@v4
+        with:
+          path: node_modules/@huggingface/transformers/.cache
+          key: embedding-model-bge-small-en-v1.5
+
+      - name: Check the database is the shape the code expects
+        run: npm run db:check
+
+      - name: Re-read the documentation
+        run: npm run st -- ingest
+
+      - name: Re-verify every project
+        run: npm run st -- check --all

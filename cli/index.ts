@@ -17,10 +17,20 @@ program
   .command("check")
   .description("Re-verify every approved assumption and record what changed")
   .option("--project <slug>", "project slug; defaults to the newest")
+  .option("--all", "check every project, oldest first", false)
   .option("--concurrency <n>", "verifiers running at once", "1")
   .action(async (opts) => {
     const { check } = await import("./check");
-    await check({ project: opts.project, concurrency: Number(opts.concurrency) });
+    await check({ project: opts.project, all: opts.all, concurrency: Number(opts.concurrency) });
+  });
+
+program
+  .command("projects")
+  .description("List projects, or remove one")
+  .option("--remove <slug>", "delete this project and everything recorded for it")
+  .action(async (opts) => {
+    const { projects } = await import("./projects");
+    await projects({ remove: opts.remove });
   });
 
 program
