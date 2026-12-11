@@ -1,4 +1,5 @@
 import { call, parseJson } from "../model/client";
+import { loadSources } from "../ingest/corpus";
 
 /**
  * The planner.
@@ -45,7 +46,12 @@ const SCHEMA = {
   },
 } as const;
 
-function buildPrompt(stack: string[], description: string, limit: number): string {
+function buildPrompt(
+  stack: string[],
+  description: string,
+  limit: number,
+  corpus: { component: string; url: string }[],
+): string {
   return `You are proposing things to monitor for a software project.
 
 The project's dependencies:
@@ -53,6 +59,16 @@ ${stack.map((s) => `- ${s}`).join("\n")}
 
 What the project does:
 ${description}
+
+THE ONLY DOCUMENTATION AVAILABLE TO CHECK AGAINST:
+${corpus.map((c) => `- ${c.component}: ${c.url}`).join("\n")}
+
+Propose assumptions ONLY about the components in that list. The project
+depends on other things, and they matter, but there is no source here that
+could confirm or refute a claim about them — so a statement about one can
+never be anything but unverifiable. A watch list full of permanently
+unverifiable rows teaches its owner to ignore the list, which costs more than
+the missing coverage does.
 
 Propose at most ${limit} ASSUMPTIONS this project depends on — facts about the
 outside world that, if they changed, would break or degrade it.
@@ -95,7 +111,17 @@ export async function plan(opts: {
   limit?: number;
 }): Promise<PlanResult> {
   const limit = opts.limit ?? 10;
-  const prompt = buildPrompt(opts.stack, opts.description, limit);
+
+  // The planner is told what can actually be checked. Without this it
+  // proposes reasonable-sounding statements about anything in the stack, and
+  // every one of them lands on the dashboard as unverifiable forever.
+  const sources = await loadSources();
+  const corpus = [...new Map(sources.map((s) => [s.component, s])).values()].map((s) => ({
+    component: s.component,
+    url: s.url,
+  }));
+
+  const prompt = buildPrompt(opts.stack, opts.description, limit, corpus);
 
   const res = await call({ prompt, schema: SCHEMA as unknown as Record<string, unknown>, maxTokens: 2000 });
   const parsed = parseJson<{ assumptions: ProposedAssumption[] }>(res.content);

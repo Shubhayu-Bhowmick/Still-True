@@ -15,6 +15,15 @@ export const PROVIDER = "groq";
 export const BASE_URL = "https://api.groq.com/openai/v1";
 export const DEFAULT_MODEL = "openai/gpt-oss-120b";
 
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+/** Exponential with jitter, so concurrent verifiers do not retry in lockstep. */
+function backoffMs(attempt: number, retryAfter: string | null): number {
+  const header = retryAfter ? Number(retryAfter) : NaN;
+  if (Number.isFinite(header) && header >= 0) return Math.min(header * 1000, 30_000);
+  return Math.min(2 ** attempt * 500, 8_000) + Math.random() * 400;
+}
+
 export class ModelError extends Error {
   constructor(
     message: string,
@@ -84,9 +93,45 @@ export async function call(opts: CallOptions): Promise<CallResult> {
   if (!apiKey) throw new ModelError("GROQ_API_KEY is not set", "auth");
 
   const started = Date.now();
-  let res: Response;
-  try {
-    res = await fetch(`${BASE_URL}/chat/completions`, {
+
+  /*
+   * Retry rate limits and server errors.
+   *
+   * The classification below has always called a 429 "worth waiting for" and
+   * then not waited — so a run with several verifiers in flight burned its
+   * whole free-tier allowance in the first second and reported every
+   * assumption as provider_unavailable. That looks on the dashboard exactly
+   * like documentation we could not read, which is a different and much more
+   * alarming thing.
+   *
+   * Only 429 and 5xx are retried. An auth failure or a missing model will
+   * fail identically every time, and retrying them just makes a broken
+   * configuration take longer to report.
+   */
+  const MAX_ATTEMPTS = 4;
+  let res!: Response;
+
+  for (let attempt = 0; attempt < MAX_ATTEMPTS; attempt++) {
+    try {
+      res = await fetchOnce();
+    } catch (err) {
+      if (attempt === MAX_ATTEMPTS - 1) {
+        throw new ModelError(err instanceof Error ? err.message : String(err), "network");
+      }
+      await sleep(backoffMs(attempt, null));
+      continue;
+    }
+
+    if (res.status !== 429 && res.status < 500) break;
+    if (attempt === MAX_ATTEMPTS - 1) break;
+
+    // Providers say how long to wait. Guessing when told is how a retry
+    // storm starts.
+    await sleep(backoffMs(attempt, res.headers.get("retry-after")));
+  }
+
+  async function fetchOnce(): Promise<Response> {
+    return fetch(`${BASE_URL}/chat/completions`, {
       method: "POST",
       headers: {
         authorization: `Bearer ${apiKey}`,
@@ -107,8 +152,6 @@ export async function call(opts: CallOptions): Promise<CallResult> {
           : {}),
       }),
     });
-  } catch (err) {
-    throw new ModelError(err instanceof Error ? err.message : String(err), "network");
   }
 
   if (!res.ok) {

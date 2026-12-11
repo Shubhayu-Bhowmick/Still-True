@@ -15,6 +15,23 @@ import { createHash } from "node:crypto";
  *  telling anyone their stack is healthy. */
 const DEGRADED_ABOVE = 0.34;
 
+/**
+ * "unverifiable" is three different findings wearing one word.
+ *
+ * no_evidence is a statement about the documentation: nothing in the corpus
+ * speaks to this. The other two are statements about us — we never managed to
+ * look. Showing them identically is what made the first real run look like a
+ * retrieval disaster when most of it was the planner proposing claims the
+ * corpus could never answer.
+ */
+function label(status: string, reason: string): string {
+  if (status !== "unverifiable") return status;
+  if (reason === "no_evidence") return "no evidence";
+  if (reason === "fetch_failed") return "retrieval failed";
+  if (reason === "provider_unavailable") return "model failed";
+  return status;
+}
+
 export async function check(opts: { project?: string; concurrency?: number }) {
   const limit = pLimit(opts.concurrency ?? 4);
   // One timestamp, taken once and threaded through. Components calling the
@@ -109,7 +126,7 @@ export async function check(opts: { project?: string; concurrency?: number }) {
     const before = toCheck.find((a) => a.id === r.id)!.status as StoredStatus;
     if (before === r.status) {
       if (r.status !== "holding") {
-        console.log(`  ${r.status.padEnd(13)} ${r.statement.slice(0, 64)}`);
+        console.log(`  ${label(r.status, r.reason).padEnd(22)} ${r.statement.slice(0, 56)}`);
       }
       continue;
     }
@@ -129,7 +146,9 @@ export async function check(opts: { project?: string; concurrency?: number }) {
       await db.insert(eTable).values({
         assumptionId: r.id, fromStatus: before, toStatus: r.status, openedAt: now,
       });
-      console.log(`  watching      ${r.statement.slice(0, 60)}  → ${r.status}`);
+      console.log(
+        `  ${"watching".padEnd(22)} ${r.statement.slice(0, 56)}  → ${label(r.status, r.reason)}`,
+      );
     } else if (action === "confirm") {
       await db.update(eTable).set({ confirmedAt: now }).where(eq(eTable.id, pending.id));
       await db
@@ -139,7 +158,9 @@ export async function check(opts: { project?: string; concurrency?: number }) {
       const urgency = degraded
         ? "held (run degraded)"
         : urgencyOf(before === "proposed" ? "holding" : before, r.status);
-      console.log(`  ${r.status.toUpperCase().padEnd(13)} ${r.statement.slice(0, 54)}  ${urgency}`);
+      console.log(
+        `  ${label(r.status, r.reason).toUpperCase().padEnd(22)} ${r.statement.slice(0, 48)}  ${urgency}`,
+      );
     } else {
       // Reverted before a second run agreed. Logged, never sent — the
       // confirmation gate exists precisely to absorb this.
@@ -156,6 +177,20 @@ export async function check(opts: { project?: string; concurrency?: number }) {
       coverage,
     })
     .where(eq(rTable.id, run.id));
+
+  // Report unverifiable by cause. The three are not the same finding: no
+  // evidence means the documentation no longer says it, while the other two
+  // mean we never got to look. Printing one word for all three is what sent
+  // the last run's diagnosis in the wrong direction.
+  const byReason = (reason: string) => results.filter((r) => r.reason === reason).length;
+  const unver = results.filter((r) => r.status === "unverifiable");
+  if (unver.length > 0) {
+    console.log(
+      `\n  unverifiable breakdown: ${byReason("no_evidence")} no evidence in the corpus · ` +
+        `${byReason("fetch_failed")} retrieval failed · ` +
+        `${byReason("provider_unavailable")} model unavailable`,
+    );
+  }
 
   const tally = (s: string) => results.filter((r) => r.status === s).length;
   console.log(
