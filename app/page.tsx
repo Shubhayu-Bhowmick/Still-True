@@ -1,3 +1,4 @@
+import Link from "next/link";
 import type { CSSProperties } from "react";
 
 const REPO = "https://github.com/Shubhayu-Bhowmick/Still-True";
@@ -69,15 +70,21 @@ export default function Home() {
           </p>
 
           <div className="rise mt-10 flex flex-wrap items-center gap-4" style={delay(280)}>
+            <Link
+              href="/start"
+              className="rounded-full bg-ink px-6 py-3 text-sm font-semibold text-paper transition hover:opacity-90"
+            >
+              Describe your stack
+            </Link>
             <a
               href={REPO}
-              className="rounded-full bg-ink px-6 py-3 text-sm font-semibold text-paper transition hover:opacity-90"
+              className="rounded-full border border-rule px-6 py-3 text-sm font-semibold transition hover:border-ink/40"
             >
               Read the source
             </a>
             <a
               href="#how"
-              className="rounded-full border border-rule px-6 py-3 text-sm font-semibold transition hover:border-ink/40"
+              className="text-sm font-semibold text-ink-2 underline underline-offset-4 transition hover:text-ink"
             >
               How it works
             </a>
