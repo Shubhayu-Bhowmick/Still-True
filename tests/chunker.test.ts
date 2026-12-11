@@ -113,6 +113,35 @@ console.log("\n  determinism and edges\n");
   }
 }
 
+
+console.log("\nskipped heading levels\n");
+{
+  const html = `<html><body><h1>Rate limits</h1><h2>Batch</h2>
+<h4>Tier 1</h4><p>The enqueued token ceiling for this tier is five million.</p>
+<h4>Tier 2</h4><p>The enqueued token ceiling for this tier is five hundred million.</p>
+<h2>Elsewhere</h2><p>This paragraph must not inherit any tier at all.</p>
+</body></html>`;
+  const cs = chunkHtml(html);
+  const t1 = cs.find((c) => c.content.includes("five million"))!;
+  const t2 = cs.find((c) => c.content.includes("five hundred million"))!;
+  const after = cs.find((c) => c.content.includes("must not inherit"))!;
+
+  // h2 → h4 is ordinary in real docs. The skipped level used to leave a hole
+  // in the array, which reached Postgres as NULL in a NOT NULL text[].
+  show("no empty or null entries in the path",
+    cs.every((c) => c.headingPath.every((p) => typeof p === "string" && p.length > 0)),
+    JSON.stringify(t1.headingPath));
+  show("no empty segment in the embedded prefix",
+    cs.every((c) => !c.content.includes(" >  > ")));
+  show("a skipped level does not drop the real heading",
+    t1.headingPath.includes("Tier 1") && t1.headingPath.includes("Batch"));
+  show("a sibling at the same level replaces, never appends",
+    t2.headingPath.includes("Tier 2") && !t2.headingPath.includes("Tier 1"));
+  show("returning to a shallower level clears the deeper ones",
+    !after.headingPath.includes("Tier 2") && after.headingPath.includes("Elsewhere"),
+    JSON.stringify(after.headingPath));
+}
+
 console.log();
 if (failures > 0) {
   console.error(`  ${failures} check(s) failed.\n`);

@@ -78,6 +78,51 @@ console.log("\nedge cases\n");
 show("empty input yields no chunks", chunkMarkdown("").length === 0);
 show("headings with no body produce nothing", chunkMarkdown("# A\n\n## B\n").length === 0);
 
+
+console.log("\ntemplated markdown\n");
+
+const TEMPLATED = `# Rate limits
+
+{% button href="https://aistudio.google.com" %}View limits{% endbutton %}
+
+## Batch enqueued tokens
+
+{% tabs %}
+{% tab "Tier 1" %}
+
+| Model | Batch enqueued tokens |
+|---|---|
+| Gemini 2.5 Pro | 5,000,000 |
+
+{% endtab %}
+{% tab "Tier 2" %}
+
+| Model | Batch enqueued tokens |
+|---|---|
+| Gemini 2.5 Pro | 500,000,000 |
+
+{% endtab %}
+{% endtabs %}
+`;
+
+const t = chunkMarkdown(TEMPLATED);
+show("template directives do not survive as content",
+  t.every((c) => !c.content.includes("{%")), t.map(c => c.kind).join(","));
+show("button text is dropped, not embedded as a fact",
+  t.every((c) => !c.content.includes("View limits")));
+
+// The whole reason labels are promoted rather than stripped: without the
+// tier, both tables read identically apart from a number.
+const tier1 = t.find((c) => c.content.includes("5,000,000"));
+const tier2 = t.find((c) => c.content.includes("500,000,000"));
+show("a tab's table knows which tier it belongs to",
+  !!tier1 && tier1.headingPath.includes("Tier 1"), tier1?.headingPath.join(" > "));
+show("and the next tab is not confused with it",
+  !!tier2 && tier2.headingPath.includes("Tier 2") && !tier2.headingPath.includes("Tier 1"));
+show("the tier is embedded in the text, not just metadata",
+  !!tier1 && tier1.content.includes("Tier 1"));
+
+console.log();
 console.log();
 if (failures > 0) { console.error(`  ${failures} check(s) failed.\n`); process.exit(1); }
 console.log("  all checks passed\n");

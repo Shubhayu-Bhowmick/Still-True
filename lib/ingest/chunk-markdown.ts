@@ -18,6 +18,33 @@ import type { Chunk, ChunkOptions } from "./chunker";
 
 const DEFAULT_MAX = 1600;
 
+/**
+ * Documentation sites template their markdown. Google's uses Liquid-style
+ * tags: {% table %}, {% button %}, {% tabs %}, {% tab "Tier 1" %}.
+ *
+ * Most are presentation and are dropped. Tab labels are not: on the rate
+ * limits page each tier's table sits inside a {% tab %} whose label is the
+ * only thing saying which tier it is. Drop the label and a chunk reads
+ * "Gemini 2.5 Pro | 5,000,000" with no tier anywhere in it — retrievable for
+ * the wrong question, and confidently wrong when retrieved. Labels are
+ * promoted to headings so they join the heading path instead.
+ */
+export function stripTemplateTags(markdown: string): string {
+  // Paired presentation directives go whole, label and all. A button's text
+  // is UI, and "View limits" embedded as prose is a sentence the retriever
+  // can match on that states no fact.
+  const out = markdown.replace(
+    /\{%-?\s*(button|link|include)\b[\s\S]*?-?%\}[\s\S]*?\{%-?\s*end\1\s*-?%\}/gi,
+    "",
+  );
+
+  return out.replace(/\{%-?\s*([\s\S]*?)\s*-?%\}/g, (_match, body: string) => {
+    const tab = /^tab\b\s*(?:name\s*=\s*)?["']?([^"'%]+?)["']?\s*$/i.exec(body.trim());
+    if (tab && tab[1].trim()) return `\n#### ${tab[1].trim()}\n`;
+    return "";
+  });
+}
+
 const isHeading = (line: string) => /^#{1,6}\s+/.test(line);
 const headingDepth = (line: string) => (line.match(/^#+/)?.[0].length ?? 1) - 1;
 const headingText = (line: string) => line.replace(/^#{1,6}\s+/, "").trim();
@@ -25,12 +52,24 @@ const isTableRow = (line: string) => /^\s*\|/.test(line);
 
 export function chunkMarkdown(markdown: string, opts: ChunkOptions = {}): Chunk[] {
   const maxChars = opts.maxChars ?? DEFAULT_MAX;
-  const lines = markdown.split("\n");
+  const lines = stripTemplateTags(markdown).split("\n");
 
   const chunks: Chunk[] = [];
-  let path: string[] = [];
+  /*
+   * Each entry carries the depth it was declared at, rather than relying on
+   * its index in the array.
+   *
+   * Markdown skips heading levels freely, and the tab labels promoted above
+   * land at depth 3 directly beneath a depth-1 heading. Slicing by index then
+   * keeps the previous sibling: the second tier's table inherits "Tier 1" as
+   * well as "Tier 2", and a chunk claiming both tiers is worse than one
+   * claiming neither.
+   */
+  let stack: { depth: number; text: string }[] = [];
   let buffer: string[] = [];
   let kind: Chunk["kind"] = "prose";
+
+  const path = () => stack.map((e) => e.text);
 
   const flush = () => {
     const body = buffer.join("\n").trim();
@@ -40,10 +79,10 @@ export function chunkMarkdown(markdown: string, opts: ChunkOptions = {}): Chunk[
     // metadata. A row reading "| Free | 20 |" means nothing on its own; with
     // "Gemini API > Rate limits > Free tier" above it, the embedding carries
     // what the number is about.
-    const prefix = path.length ? `${path.join(" > ")}\n\n` : "";
+    const prefix = stack.length ? `${path().join(" > ")}\n\n` : "";
     chunks.push({
       ordinal: chunks.length,
-      headingPath: [...path],
+      headingPath: path(),
       kind,
       content: prefix + body,
     });
@@ -56,7 +95,8 @@ export function chunkMarkdown(markdown: string, opts: ChunkOptions = {}): Chunk[
     if (isHeading(line)) {
       flush();
       const depth = headingDepth(line);
-      path = [...path.slice(0, depth), headingText(line)];
+      // Drop every open heading at this depth or deeper, then open this one.
+      stack = [...stack.filter((e) => e.depth < depth), { depth, text: headingText(line) }];
       continue;
     }
 

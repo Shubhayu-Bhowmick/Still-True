@@ -48,8 +48,11 @@ const SKIP = new Set(["script", "style", "nav", "noscript", "svg", "footer", "he
 const squash = (s: string) => s.replace(/[ \t]+/g, " ").replace(/\n{3,}/g, "\n\n").trim();
 
 /** Heading chain, outermost first, prefixed to the body before embedding. */
+const compact = (path: string[]): string[] => path.filter((p) => p && p.length > 0);
+
 function withPath(path: string[], body: string): string {
-  return path.length > 0 ? `${path.join(" > ")}\n\n${body}` : body;
+  const parts = compact(path);
+  return parts.length > 0 ? `${parts.join(" > ")}\n\n${body}` : body;
 }
 
 /** A hast table rendered as pipe rows: compact, and the shape a model reads. */
@@ -94,7 +97,7 @@ export function chunkHtml(html: string, opts: ChunkOptions = {}): Chunk[] {
     if (!text) return;
     chunks.push({
       ordinal: chunks.length,
-      headingPath: [...forPath],
+      headingPath: compact(forPath),
       kind,
       content: withPath(forPath, text),
     });
@@ -159,7 +162,17 @@ export function chunkHtml(html: string, opts: ChunkOptions = {}): Chunk[] {
       flushProse();
       const level = HEADINGS[tag];
       const text = squash(toString(node as never));
-      path.length = level - 1;
+      /*
+       * Truncate, then fill, then set. The order matters: assigning
+       * `path.length = level - 1` on a shorter array EXTENDS it with holes,
+       * which made the while-loop below dead code and left `undefined` at the
+       * skipped index. Those reached Postgres as NULL elements in a NOT NULL
+       * text[], and reached the embedding as "Rate limits > Batch >  > Tier 1".
+       *
+       * Docs skip heading levels constantly — an h2 followed by an h4 is
+       * ordinary — so this was not an edge case.
+       */
+      path.length = Math.min(path.length, level - 1);
       while (path.length < level - 1) path.push("");
       path[level - 1] = text;
       return;
