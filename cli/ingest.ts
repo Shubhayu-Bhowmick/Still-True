@@ -1,4 +1,4 @@
-import { eq } from "drizzle-orm";
+import { eq, notInArray } from "drizzle-orm";
 import pLimit from "p-limit";
 import { db, closeDb } from "../lib/db/client.node";
 import { chunks as chunksTable, sources as sourcesTable } from "../lib/db/schema";
@@ -18,6 +18,23 @@ export async function ingest(opts: { force?: boolean; concurrency?: number }) {
   const summary = {
     unchanged: 0, updated: 0, gone: 0, moved: 0, unreachable: 0, empty: 0, chunks: 0,
   };
+
+  /*
+   * Drop sources that are no longer in config/sources.yaml.
+   *
+   * Sources are keyed on URL, so repointing one (the Gemini docs moved twice
+   * in an afternoon) leaves the old rows behind. They carry no component and
+   * whatever chunks they last produced, which would stay searchable for
+   * unscoped queries long after the config stopped mentioning them. Chunks
+   * go with their source by cascade.
+   */
+  if (sources.length > 0) {
+    const removed = await db
+      .delete(sourcesTable)
+      .where(notInArray(sourcesTable.url, sources.map((s) => s.url)))
+      .returning({ key: sourcesTable.key, url: sourcesTable.url });
+    for (const r of removed) console.log(`  removed     ${r.key.padEnd(22)} ${r.url}`);
+  }
 
   await Promise.all(
     sources.map((src) =>
