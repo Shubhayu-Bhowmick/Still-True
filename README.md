@@ -106,10 +106,16 @@ project settings for the deployment.
 
 | Variable | Where it comes from | Needed by |
 | --- | --- | --- |
-| `DATABASE_URL` | Neon, pooled connection string | the app and the CLI |
-| `DATABASE_URL_UNPOOLED` | Neon, direct connection string | migrations only |
+| `DATABASE_URL` | Neon, pooled connection string | the deployed app, and the CLI |
 | `GROQ_API_KEY` | console.groq.com | the planner and the verifiers |
-| `RESEND_API_KEY` | resend.com | notifications (optional until then) |
+| `DATABASE_URL_UNPOOLED` | Neon, direct connection string | migrations and the CLI, locally |
+
+Only the first two go in Vercel. `DATABASE_URL_UNPOOLED` is read by
+`drizzle.config.ts` and the CLI, both of which run from your machine.
+
+There is no `RESEND_API_KEY` yet: transitions are recorded and shown on the
+dashboard, but nothing sends mail. Listing a key for an unbuilt sender would
+suggest notifications work when they do not.
 
 Then, once:
 
