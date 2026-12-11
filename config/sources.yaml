@@ -10,8 +10,12 @@ sources:
     url: https://console.groq.com/docs/rate-limits
     component: groq
 
+  # The markdown copy, not the HTML page. Requesting the HTML from anything
+  # that is not a browser now redirects to the AI Studio single-page app,
+  # which has no content in it at all. Google publishes this .md.txt beside
+  # every docs page; where a site offers one, prefer it.
   - key: gemini-rate-limits
-    url: https://ai.google.dev/gemini-api/docs/rate-limits
+    url: https://ai.google.dev/gemini-api/docs/rate-limits.md.txt
     component: gemini
 
   - key: neon-autosuspend

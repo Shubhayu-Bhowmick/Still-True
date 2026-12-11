@@ -5,6 +5,7 @@ import { chunks as chunksTable, sources as sourcesTable } from "../lib/db/schema
 import { loadSources } from "../lib/ingest/corpus";
 import { fetchSource } from "../lib/ingest/fetch";
 import { chunkHtml } from "../lib/ingest/chunker";
+import { chunkMarkdown } from "../lib/ingest/chunk-markdown";
 import { embed, EMBEDDING_MODEL } from "../lib/ingest/embed";
 
 export async function ingest(opts: { force?: boolean; concurrency?: number }) {
@@ -14,7 +15,9 @@ export async function ingest(opts: { force?: boolean; concurrency?: number }) {
 
   console.log(`\nstill-true ingest · ${sources.length} sources · ${EMBEDDING_MODEL}\n`);
 
-  const summary = { unchanged: 0, updated: 0, gone: 0, unreachable: 0, empty: 0, chunks: 0 };
+  const summary = {
+    unchanged: 0, updated: 0, gone: 0, moved: 0, unreachable: 0, empty: 0, chunks: 0,
+  };
 
   await Promise.all(
     sources.map((src) =>
@@ -44,6 +47,23 @@ export async function ingest(opts: { force?: boolean; concurrency?: number }) {
           return;
         }
 
+        if (result.kind === "moved") {
+          /*
+           * The URL answered, but with a different site. Treated like `gone`
+           * rather than an error: whether the content moved or was replaced,
+           * the answer to "is this still true?" is no longer at this address,
+           * and continuing to embed whatever came back would quietly fill the
+           * corpus with a landing page.
+           */
+          summary.moved++;
+          await db
+            .update(sourcesTable)
+            .set({ lastFetchedAt: started, lastError: `redirects to ${result.to}` })
+            .where(eq(sourcesTable.id, row.id));
+          console.log(`  moved       ${src.key.padEnd(22)} now redirects to ${result.to}`);
+          return;
+        }
+
         if (result.kind === "unreachable") {
           summary.unreachable++;
           await db
@@ -64,7 +84,15 @@ export async function ingest(opts: { force?: boolean; concurrency?: number }) {
           return;
         }
 
-        const parsed = chunkHtml(result.normalised.html);
+        // Prefer the markdown representation where a site publishes one: it
+        // has no navigation, no banner and no framework shell, and it cannot
+        // be served differently to a non-browser client.
+        const isMarkdown =
+          /text\/(plain|markdown)/i.test(result.contentType) ||
+          /\.(md|md\.txt|txt)$/i.test(new URL(src.url).pathname);
+        const parsed = isMarkdown
+          ? chunkMarkdown(result.raw)
+          : chunkHtml(result.normalised.html);
         if (parsed.length === 0) {
           // Counted apart from unreachable on purpose. The page answered; we
           // failed to read it. Calling that "unreachable" sends whoever reads
@@ -130,7 +158,7 @@ export async function ingest(opts: { force?: boolean; concurrency?: number }) {
 
   console.log(
     `\n  ${summary.updated} updated · ${summary.unchanged} unchanged · ` +
-      `${summary.gone} gone · ${summary.unreachable} unreachable · ` +
+      `${summary.gone} gone · ${summary.moved} moved · ${summary.unreachable} unreachable · ` +
       `${summary.empty} unparsed · ${summary.chunks} chunks written\n`,
   );
 

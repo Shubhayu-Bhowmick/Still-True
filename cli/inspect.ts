@@ -23,7 +23,12 @@ export async function inspect(key: string) {
 
   const result = await fetchSource(src.url);
   if (result.kind !== "ok") {
-    const why = result.kind === "gone" ? `HTTP ${result.status}` : result.detail;
+    const why =
+      result.kind === "gone"
+        ? `HTTP ${result.status}`
+        : result.kind === "moved"
+          ? `redirects to ${result.to} — the content is no longer at this URL`
+          : result.detail;
     console.log(`  fetch: ${result.kind} — ${why}\n`);
     return;
   }
@@ -51,12 +56,16 @@ export async function inspect(key: string) {
   console.log("  first 400 B of raw html:");
   console.log(`    ${raw.slice(0, 400).replace(/\s+/g, " ")}\n`);
 
-  if (chunks.length === 0 && norm.html.length > 2000) {
+  const base = raw.match(/<base[^>]+href=["']([^"']+)/i)?.[1];
+  if (base && !src.url.startsWith(new URL(base, src.url).origin)) {
     console.log(
-      "  Content survived normalisation but produced no chunks, so the\n" +
-        "  chunker found no element it recognises — likely custom elements\n" +
-        "  wrapping the body.\n",
+      `  The document declares <base href="${base}">, so this page is being\n` +
+        "  served by a different site than the URL suggests.\n",
     );
+  } else if (chunks.length === 0 && count(/<[a-z]+-[a-z-]+[\s>]/gi) > 20) {
+    console.log("  No recognised elements, but many custom ones: the body is framework-rendered.\n");
+  } else if (chunks.length === 0 && norm.html.length > 2000) {
+    console.log("  Content survived normalisation but the chunker recognised no element.\n");
   } else if (norm.html.length < 2000 && raw.length > 20000) {
     console.log("  Normalisation removed almost everything: the body is probably script-driven.\n");
   } else if (raw.length < 5000) {

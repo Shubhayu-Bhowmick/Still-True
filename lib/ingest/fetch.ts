@@ -15,9 +15,23 @@ export type FetchOutcome =
   // page normalises to nothing, the normalised value cannot say why, and the
   // answer is almost always visible in the first few hundred bytes of what
   // the server actually sent.
-  | { kind: "ok"; normalised: Normalised; raw: string; status: number }
+  | { kind: "ok"; normalised: Normalised; raw: string; status: number; contentType: string }
+  // A redirect to another origin is a finding, not a success. The Gemini rate
+  // limit docs began answering 200 with the AI Studio single-page app, which
+  // normalises to nothing — and a monitor that follows that silently reports
+  // a healthy fetch of a page it never read. Whether the content moved or
+  // vanished, the answer to "is this still true?" is no longer on this URL.
+  | { kind: "moved"; to: string }
   | { kind: "gone"; status: number }
   | { kind: "unreachable"; detail: string };
+
+function originOf(u: string): string {
+  try {
+    return new URL(u).origin;
+  } catch {
+    return u;
+  }
+}
 
 const UA =
   "still-true/0.1 (+https://github.com/Shubhayu-Bhowmick/Still-True) documentation monitor";
@@ -58,8 +72,15 @@ export async function fetchSource(
         return { kind: "unreachable", detail: `HTTP ${res.status}` };
       }
 
+      // fetch() follows redirects transparently, so the only evidence a page
+      // moved is that the final URL is somewhere else.
+      if (originOf(res.url) !== originOf(url)) {
+        return { kind: "moved", to: res.url };
+      }
+
       const raw = await res.text();
-      return { kind: "ok", normalised: normalise(raw), raw, status: res.status };
+      const contentType = res.headers.get("content-type") ?? "";
+      return { kind: "ok", normalised: normalise(raw), raw, status: res.status, contentType };
     } catch (err) {
       lastDetail =
         err instanceof Error && err.name === "AbortError"
